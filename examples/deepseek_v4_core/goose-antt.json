@@ -1,0 +1,80 @@
+{
+  "name": "deepseek_v4_core",
+  "entry": "main.goose",
+  "sources": ["v4_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "DeepSeekV4Spec": "specs"
+  },
+  "spec-imports": [
+    "from DeepSeekV4Spec use ValidMhcW, ValidStream, ValidEngramOut, ValidProb01, ValidDraftP, ValidSoftplusOut, ValidMoeOut, ValidQ4, ValidPos, ValidWin, ValidStream16, ValidProb16, ValidEngramOut16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙",
+    "from std.Bool use true",
+    "from RattleIntegers.Integer use ◌≤ℤ◌, ◌<ℤ◌, ◌-ℤ◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "v4_mhc_mix4",
+    "v4_engram_gate",
+    "v4_swa_allowed",
+    "v4_softplus_rat",
+    "v4_moe_shared_combine",
+    "v4_kv4_dequant",
+    "v4_dspark_accept",
+    "v4_engram_gate16"
+  ],
+  "contracts": [
+    {
+      "file": "v4_core.goose",
+      "func": "v4_mhc_mix4",
+      "requires-antt": "ValidMhcW w0 × ValidMhcW w1 × ValidMhcW w2 × ValidMhcW w3 × ValidStream s0 × ValidStream s1 × ValidStream s2 × ValidStream s3",
+      "ensures-antt": "ValidStream result"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_engram_gate",
+      "requires-antt": "ValidStream x × ValidStream mem × ValidProb01 gate",
+      "ensures-antt": "ValidEngramOut result × (val gate ≡ 𝟘 → val result ≡ val x) × (val mem ≡ 𝟘 → val result ≡ val x)"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_swa_allowed",
+      "requires-antt": "ValidPos q_pos × ValidPos k_pos × ValidWin win",
+      "ensures-antt": "result ≡ true → (k_pos ≤ℤ q_pos) × (q_pos -ℤ k_pos <ℤ win)"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_softplus_rat",
+      "requires-antt": "ValidStream x",
+      "ensures-antt": "ValidSoftplusOut result × (val x ≡ 𝟘 → val result ≡ 𝟙)"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_moe_shared_combine",
+      "requires-antt": "ValidStream y_shared × ValidProb01 g0 × ValidStream y0 × ValidProb01 g1 × ValidStream y1",
+      "ensures-antt": "ValidMoeOut result"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_kv4_dequant",
+      "requires-antt": "ValidQ4 q_c × ValidProb01 scale",
+      "ensures-antt": "ValidQ4 result × (val q_c ≡ 𝟘 → val result ≡ 𝟘) × (val scale ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_dspark_accept",
+      "requires-antt": "ValidProb01 p_target × ValidDraftP p_draft",
+      "ensures-antt": "ValidProb01 result"
+    },
+    {
+      "file": "v4_core.goose",
+      "func": "v4_engram_gate16",
+      "requires-antt": "ValidStream16 x × ValidStream16 mem × ValidProb16 gate",
+      "ensures-antt": "ValidEngramOut16 result"
+    }
+  ]
+}

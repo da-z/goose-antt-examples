@@ -1,0 +1,61 @@
+{
+  "name": "pq_ann",
+  "entry": "main.goose",
+  "sources": ["pq_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "PqAnnSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌<◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from PqAnnSpec use ValidCoord, ValidLut, ValidDist, ValidOutDist, ValidResSq, ValidLb, ValidCode, ValidDist16, ValidLut16, ValidOut16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "pq_sub_sq",
+      "requires-antt": "ValidCoord a × ValidCoord b",
+      "ensures-antt": "ValidLut result × (val a ≡ val b → val result ≡ 𝟘)"
+    },
+    {
+      "func": "pq_lut_accum",
+      "requires-antt": "ValidDist acc × ValidLut lut_val",
+      "ensures-antt": "ValidOutDist result × (val acc ≤ val result)"
+    },
+    {
+      "func": "pq_cert_lb",
+      "requires-antt": "ValidDist d_hat_sq × ValidResSq r_sq",
+      "ensures-antt": "ValidLb result"
+    },
+    {
+      "func": "pq_can_prune",
+      "requires-antt": "ValidLb lb × ValidDist best_d2",
+      "ensures-antt": "result ≡ true → val best_d2 < val lb"
+    },
+    {
+      "func": "pq_exact_update",
+      "requires-antt": "ValidDist best_d2 × ValidDist cand_d2",
+      "ensures-antt": "ValidDist result × (val result ≤ val best_d2) × (val result ≤ val cand_d2)"
+    },
+    {
+      "func": "pq_res_sq_accum",
+      "requires-antt": "ValidDist acc × ValidCoord dx",
+      "ensures-antt": "ValidOutDist result × (val acc ≤ val result)"
+    },
+    {
+      "func": "pq_code_valid",
+      "requires-antt": "ValidCode code × ValidCode k_centroids",
+      "ensures-antt": "result ≡ true → val code < val k_centroids"
+    },
+    {
+      "func": "pq_lut_accum16",
+      "requires-antt": "ValidDist16 acc × ValidLut16 lut_val",
+      "ensures-antt": "ValidOut16 result"
+    }
+  ]
+}

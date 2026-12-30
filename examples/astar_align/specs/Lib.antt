@@ -1,0 +1,29 @@
+-- Provably Exact A* Seed-Heuristic Pairwise Alignment specifications (zero axioms).
+
+from GooseLogic.Vectors use I32x16
+from RattleIntegers.Integer use ℤ, pos, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌
+
+abbrev pub InI32Range : ℤ → ℤ → ℤ → Type 0
+InI32Range lo hi x = (lo ≤ℤ x) × (x ≤ℤ hi)
+
+-- Valid remaining read length / cost in [0, 65536]
+abbrev pub ValidLen : ℤ → Type 0
+ValidLen x = InI32Range (pos 0) (pos 65536) x
+
+-- Valid seed-match flag in {0, 1}
+abbrev pub ValidFlag : ℤ → Type 0
+ValidFlag x = InI32Range (pos 0) (pos 1) x
+
+-- Valid diagonal furthest-reach offset in [0, 65536]
+abbrev pub ValidReach : ℤ → Type 0
+ValidReach x = InI32Range (pos 0) (pos 65536) x
+
+abbrev pub All16 : (ℤ → Type 0) → I32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidLen16 : I32x16 → Type 0
+ValidLen16 v = All16 ValidLen v

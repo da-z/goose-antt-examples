@@ -1,0 +1,78 @@
+{
+  "name": "moe_fused",
+  "entry": "main.goose",
+  "sources": ["moe_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "MoeFusedSpec": "specs"
+  },
+  "spec-imports": [
+    "from MoeFusedSpec use ValidAct, ValidWeight, ValidAcc, ValidAccOut, ValidNegLogit, ValidExpOut, ValidPosExp, ValidProb01, ValidSwigluOut, ValidCombineOut, ValidRaw, ValidAct16, ValidSwigluOut16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "moe_mac",
+    "moe_exp_pade",
+    "moe_gate_weight",
+    "moe_sigmoid_pade",
+    "moe_swiglu",
+    "moe_combine2",
+    "moe_act_clamp",
+    "moe_swiglu16"
+  ],
+  "contracts": [
+    {
+      "file": "moe_core.goose",
+      "func": "moe_mac",
+      "requires-antt": "ValidAcc acc × ValidAct a × ValidWeight b",
+      "ensures-antt": "ValidAccOut result × (val b ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_exp_pade",
+      "requires-antt": "ValidNegLogit x",
+      "ensures-antt": "ValidExpOut result × (val x ≡ 𝟘 → val result ≡ 𝟙)"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_gate_weight",
+      "requires-antt": "ValidPosExp e_sel × ValidPosExp e_other",
+      "ensures-antt": "ValidProb01 result"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_sigmoid_pade",
+      "requires-antt": "ValidAct x",
+      "ensures-antt": "ValidProb01 result × (val x ≡ 𝟘 → val result ≡ (1 // 2))"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_swiglu",
+      "requires-antt": "ValidAct g × ValidAct u",
+      "ensures-antt": "ValidSwigluOut result × (val g ≡ 𝟘 → val result ≡ 𝟘) × (val u ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_combine2",
+      "requires-antt": "ValidProb01 w0 × ValidAccOut y0 × ValidProb01 w1 × ValidAccOut y1",
+      "ensures-antt": "ValidCombineOut result"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_act_clamp",
+      "requires-antt": "ValidRaw x",
+      "ensures-antt": "ValidAct result"
+    },
+    {
+      "file": "moe_core.goose",
+      "func": "moe_swiglu16",
+      "requires-antt": "ValidAct16 g × ValidAct16 u",
+      "ensures-antt": "ValidSwigluOut16 result"
+    }
+  ]
+}

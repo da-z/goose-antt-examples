@@ -1,0 +1,79 @@
+{
+  "name": "tumor_pde",
+  "entry": "main.goose",
+  "sources": ["pde_core.goose"],
+  "spec-mounts": {
+    "TumorPdeSpec": "specs"
+  },
+  "spec-imports": [
+    "from TumorPdeSpec use InRange, UnitF32, UnitF32_16, ValidCfl, ValidRate",
+    "from GooseLogic.Floats use IsFinite",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌-◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "pde_cfl_ok",
+    "pde_diffuse_7pt",
+    "pde_flux",
+    "pde_fisher_growth",
+    "pde_tumor_react",
+    "pde_oxygen_react",
+    "pde_clamp01",
+    "pde_diffuse_step16"
+  ],
+  "contracts": [
+    {
+      "func": "pde_cfl_ok",
+      "file": "pde_core.goose",
+      "requires-antt": "IsFinite r",
+      "ensures-antt": "(result ≡ true) → ValidCfl r"
+    },
+    {
+      "func": "pde_diffuse_7pt",
+      "file": "pde_core.goose",
+      "requires-antt": "UnitF32 u0 × UnitF32 uxm × UnitF32 uxp × UnitF32 uym × UnitF32 uyp × UnitF32 uzm × UnitF32 uzp × ValidCfl r",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "func": "pde_flux",
+      "file": "pde_core.goose",
+      "requires-antt": "UnitF32 ua × UnitF32 ub × ValidCfl r",
+      "ensures-antt": "IsFinite result × (val (model.pde_flux ub ua r) ≡ 𝟘 - val result)"
+    },
+    {
+      "func": "pde_fisher_growth",
+      "file": "pde_core.goose",
+      "requires-antt": "UnitF32 u × UnitF32 c × ValidRate rho_dt",
+      "ensures-antt": "InRange 𝟘 (1 // 2) result"
+    },
+    {
+      "func": "pde_tumor_react",
+      "file": "pde_core.goose",
+      "requires-antt": "UnitF32 u_diff × UnitF32 c × ValidRate rho_dt × ValidRate delta_dt",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "func": "pde_oxygen_react",
+      "file": "pde_core.goose",
+      "requires-antt": "UnitF32 c_diff × UnitF32 u × ValidRate supply_dt × ValidRate uptake_dt",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "func": "pde_clamp01",
+      "file": "pde_core.goose",
+      "requires-antt": "IsFinite x",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "func": "pde_diffuse_step16",
+      "file": "pde_core.goose",
+      "requires-antt": "UnitF32_16 u0 × UnitF32_16 uxm × UnitF32_16 uxp × UnitF32_16 uym × UnitF32_16 uyp × UnitF32_16 uzm × UnitF32_16 uzp × ValidCfl r",
+      "ensures-antt": "UnitF32_16 result × (result.l0 ≡ model.pde_diffuse_7pt u0.l0 uxm.l0 uxp.l0 uym.l0 uyp.l0 uzm.l0 uzp.l0 r) × (result.l15 ≡ model.pde_diffuse_7pt u0.l15 uxm.l15 uxp.l15 uym.l15 uyp.l15 uzm.l15 uzp.l15 r)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

@@ -1,0 +1,76 @@
+-- Specifications for verified biomolecular Ewald / PME electrostatics + LJ kernels.
+
+from GooseLogic.Floats use F32x16, Float, IsFinite
+from RattleFloats.Value use val
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ◌^◌
+
+abbrev pub InRange : Float → ℚ → ℚ → Type 0
+InRange x lo hi = (f : IsFinite x) × (lo ≤ val x) × (val x ≤ hi)
+
+abbrev pub NonNegLarge : Float → Type 0
+NonNegLarge x = InRange x 𝟘 (nat (2 ^ 100))
+
+abbrev pub UnitInterval : Float → Type 0
+UnitInterval x = InRange x 𝟘 𝟙
+
+abbrev pub ErfcxOut : Float → Type 0
+ErfcxOut x = InRange x (𝟘 - nat 8) (nat 8)
+
+abbrev pub ErfcxNonNeg : Float → Type 0
+ErfcxNonNeg x = InRange x 𝟘 (nat 2)
+
+abbrev pub SmallX : Float → Type 0
+SmallX x = InRange x 𝟘 (nat 4)
+
+abbrev pub DampingOut : Float → Type 0
+DampingOut x = InRange x 𝟘 (nat 16)
+
+abbrev pub ChargeProd : Float → Type 0
+ChargeProd x = InRange x (𝟘 - nat 4) (nat 4)
+
+abbrev pub InvR : Float → Type 0
+InvR x = InRange x 𝟘 (nat 8)
+
+abbrev pub InvR2 : Float → Type 0
+InvR2 x = InRange x 𝟘 (nat 64)
+
+abbrev pub ElecCoeffOut : Float → Type 0
+ElecCoeffOut x = InRange x (𝟘 - nat 32768) (nat 32768)
+
+abbrev pub LJParam : Float → Type 0
+LJParam x = InRange x 𝟘 (nat 16)
+
+abbrev pub LJInvR2 : Float → Type 0
+LJInvR2 x = InRange x 𝟘 (nat 16)
+
+abbrev pub LJCoeffOut : Float → Type 0
+LJCoeffOut x = InRange x (𝟘 - nat (2 ^ 32)) (nat (2 ^ 32))
+
+abbrev pub Coord : Float → Type 0
+Coord x = InRange x (𝟘 - nat 4) (nat 4)
+
+abbrev pub ForceOut : Float → Type 0
+ForceOut x = InRange x (𝟘 - nat 131072) (nat 131072)
+
+abbrev pub Lift16 : (Float → Type 0) → F32x16 → Type 0
+Lift16 P v =
+    P v.l0 × P v.l1 × P v.l2 × P v.l3 ×
+    P v.l4 × P v.l5 × P v.l6 × P v.l7 ×
+    P v.l8 × P v.l9 × P v.l10 × P v.l11 ×
+    P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ChargeProd16 : F32x16 → Type 0
+ChargeProd16 = Lift16 ChargeProd
+
+abbrev pub DampingOut16 : F32x16 → Type 0
+DampingOut16 = Lift16 DampingOut
+
+abbrev pub InvR16 : F32x16 → Type 0
+InvR16 = Lift16 InvR
+
+abbrev pub InvR216 : F32x16 → Type 0
+InvR216 = Lift16 InvR2
+
+abbrev pub ElecCoeffOut16 : F32x16 → Type 0
+ElecCoeffOut16 = Lift16 ElecCoeffOut

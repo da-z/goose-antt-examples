@@ -1,0 +1,153 @@
+{
+  "name": "goose-ray-tracer",
+  "entry": "main.goose",
+  "sources": [
+    "optics.goose",
+    "plain.goose",
+    "bvh.goose",
+    "fast.goose"
+  ],
+  "types-mount": "Rattle.optics.types",
+  "spec-mounts": {
+    "Rattle.darboux.specs": "spec_bridge/darboux",
+    "Rattle.optics.specs": "spec_bridge/optics",
+    "Rattle.equation.specs": "spec_bridge/equation",
+    "Rattle.theorems.specs": "spec_bridge/theorems",
+    "Rattle.lemmas.specs": "spec_bridge/lemmas"
+  },
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "spec-imports": [
+    "use Rattle.optics.specs.Space as Space",
+    "from Prim.Native.Nat use ◌<◌",
+    "from Rattle.optics.specs.Space use whole, 𝟘, 𝟙, ℝ, ◌*◌, ◌+◌, ◌/◌, ◌≤◌, ℝ_field",
+    "from Rattle.lemmas.specs.Floats use IsFinite, Rounds, huge, real",
+    "from Rattle.lemmas.specs.Prelude use binary32, binary64, ◌≺◌",
+    "from Rattle.lemmas.specs.Integers use IsI16",
+    "from GooseLogic.Floats use f64_add, f64_div, f64_of_nat, IsFiniteF32x16",
+    "from std.Path use ◌≡◌"
+  ],
+  "allow-ffi": [
+    "crowd_cast_asm",
+    "paths_strike16_asm",
+    "box_meet_mask16_asm",
+    "box_strike_first16_asm",
+    "box_strike_any16_asm",
+    "ball_strike_first16_asm",
+    "ball_strike_any16_asm",
+    "beam_meet_boxes16_asm",
+    "beam_meet_balls16_asm",
+    "lone_walk_first_asm",
+    "lone_walk_any_asm",
+    "bask_scatter16_asm",
+    "raygen_pixel_asm",
+    "sun_init16_asm",
+    "paths_escape16_asm",
+    "sweep_first_beam_asm",
+    "sweep_first_auto_asm",
+    "sweep_any_sun_asm",
+    "sweep_any_auto_asm",
+    "develop_pixel_asm",
+    "bounce_shade_asm",
+    "bounce_bask_scatter_asm",
+    "sincos_turn_asm",
+    "advise_huge_asm",
+    "sched_init",
+    "sched_claim",
+    "sched_store"
+  ],
+  "contracts": [
+    {
+      "func": "p_fixed",
+      "file": "plain.goose",
+      "requires-antt": "IsI16 n",
+      "ensures-antt": "IsFinite result × (real result ≡ Space.fixed n)",
+      "level": 1
+    },
+    {
+      "func": "p_point",
+      "file": "plain.goose",
+      "requires-antt": "IsI16 p.x × IsI16 p.y × IsI16 p.z",
+      "ensures-antt": "(IsFinite result.x) × (IsFinite result.y) × (IsFinite result.z) × (real result.x ≡ (Space.point p).x) × (real result.y ≡ (Space.point p).y) × (real result.z ≡ (Space.point p).z)",
+      "level": 1
+    },
+    {
+      "func": "p_fraction",
+      "file": "plain.goose",
+      "requires-antt": "byte < 256",
+      "ensures-antt": "Rounds binary64 result (whole byte / 255)",
+      "level": 1
+    },
+    {
+      "func": "p_color",
+      "file": "plain.goose",
+      "requires-antt": "(c.red < 256) × (c.green < 256) × (c.blue < 256)",
+      "ensures-antt": "Rounds binary64 result.x ((Space.color c).x) × Rounds binary64 result.y ((Space.color c).y) × Rounds binary64 result.z ((Space.color c).z)",
+      "level": 1
+    },
+    {
+      "func": "p_die",
+      "file": "plain.goose",
+      "requires-antt": "face < 65536",
+      "ensures-antt": "IsFinite result × (real result ≡ (whole face + 𝟙 / 2) / 65536)",
+      "level": 1
+    },
+    {
+      "func": "p_develop_tone",
+      "file": "plain.goose",
+      "requires-antt": "IsFinite light × (𝟘 ≤ real light) × (real light ≤ huge)",
+      "ensures-antt": "let denom = f64_add light (f64_div (f64_of_nat 1) (f64_of_nat 32)) in (IsFinite denom) × (𝟘 ≺ real denom) × Rounds binary64 denom (real light + 𝟙 / 32) × ((k : ℝ) × (real denom * k ≡ 𝟙) × Rounds binary64 result (real light * k))",
+      "level": 1
+    },
+    {
+      "func": "p_develop",
+      "file": "plain.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "((light ≡ f64_of_nat 0) → (result ≡ 0)) × (result < 256)",
+      "level": 0
+    },
+    {
+      "func": "f_fixed",
+      "file": "bvh.goose",
+      "requires-antt": "IsI16 n",
+      "ensures-antt": "(Rounds binary32 result (Space.fixed n)) × (real result ≡ Space.fixed n)",
+      "level": 1
+    },
+    {
+      "func": "f_point",
+      "file": "bvh.goose",
+      "requires-antt": "IsI16 p.x × IsI16 p.y × IsI16 p.z",
+      "ensures-antt": "(Rounds binary32 result.x (Space.point p).x) × (Rounds binary32 result.y (Space.point p).y) × (Rounds binary32 result.z (Space.point p).z)",
+      "level": 1
+    },
+    {
+      "func": "box1_join",
+      "file": "bvh.goose",
+      "requires-antt": "(IsFinite a.lx) × (IsFinite a.ly) × (IsFinite a.lz) × (IsFinite a.hx) × (IsFinite a.hy) × (IsFinite a.hz) × (IsFinite b.lx) × (IsFinite b.ly) × (IsFinite b.lz) × (IsFinite b.hx) × (IsFinite b.hy) × (IsFinite b.hz)",
+      "ensures-antt": "(real result.lx ≤ real a.lx) × (real result.lx ≤ real b.lx) × (real a.hx ≤ real result.hx) × (real b.hx ≤ real result.hx) × (real result.ly ≤ real a.ly) × (real result.ly ≤ real b.ly) × (real a.hy ≤ real result.hy) × (real b.hy ≤ real result.hy) × (real result.lz ≤ real a.lz) × (real result.lz ≤ real b.lz) × (real a.hz ≤ real result.hz) × (real b.hz ≤ real result.hz)",
+      "level": 0
+    },
+    {
+      "func": "sat_add_i16",
+      "file": "bvh.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "IsI16 result",
+      "level": 0
+    },
+    {
+      "func": "reduce_min16",
+      "file": "fast.goose",
+      "requires-antt": "IsFiniteF32x16 a",
+      "ensures-antt": "IsFinite result × (real result ≤ real a.l0) × (real result ≤ real a.l1) × (real result ≤ real a.l2) × (real result ≤ real a.l3) × (real result ≤ real a.l4) × (real result ≤ real a.l5) × (real result ≤ real a.l6) × (real result ≤ real a.l7) × (real result ≤ real a.l8) × (real result ≤ real a.l9) × (real result ≤ real a.l10) × (real result ≤ real a.l11) × (real result ≤ real a.l12) × (real result ≤ real a.l13) × (real result ≤ real a.l14) × (real result ≤ real a.l15)",
+      "level": 0
+    },
+    {
+      "func": "reduce_max16",
+      "file": "fast.goose",
+      "requires-antt": "IsFiniteF32x16 a",
+      "ensures-antt": "IsFinite result × (real a.l0 ≤ real result) × (real a.l1 ≤ real result) × (real a.l2 ≤ real result) × (real a.l3 ≤ real result) × (real a.l4 ≤ real result) × (real a.l5 ≤ real result) × (real a.l6 ≤ real result) × (real a.l7 ≤ real result) × (real a.l8 ≤ real result) × (real a.l9 ≤ real result) × (real a.l10 ≤ real result) × (real a.l11 ≤ real result) × (real a.l12 ≤ real result) × (real a.l13 ≤ real result) × (real a.l14 ≤ real result) × (real a.l15 ≤ real result)",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

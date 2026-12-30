@@ -1,0 +1,562 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/ctdna_call`
+-- (Liquid-biopsy ctDNA somatic variant calling).
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_le, f32_lt,
+    f32_mul, f32_neg, f32_of_nat, f32_sub
+from RattleFloats.Proofs.Compare use le_iff, lt_iff
+from RattleFloats.Proofs.FloatOps use InRange, add_val, div_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Rounding use
+    fl-neg, fl_error_in_binade, fl_mono, fl_nonneg, fl_of_steps, reach
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, fl, largest, step, val
+from reals.Rational.Rat use abs, inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌/◌, ◌<◌, ◌≤◌
+from reals.Rational.RatFacts use inv-pos, mul-inv_of_pos
+from reals.Rational.RatLaws use stable, total, ℚ_algebra, ≤_dec
+from reals.Solver.Order use abs_of_nonneg, abs_of_nonpos
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use CtdnaSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Exact binary32 grid & range helpers
+
+step32_149 : step binary32 149 ≡ 𝟙
+step32_149 = //_same (2 ^ 149) (2 ^ 149) 1 1 (pow_pos 149) omega (omega only)
+
+step32_147 : step binary32 147 ≡ 1 // 4
+step32_147 = //_same (2 ^ 147) (2 ^ 149) 1 4 (pow_pos 149) omega (omega only)
+
+step32_141 : step binary32 141 ≡ 1 // 256
+step32_141 = //_same (2 ^ 141) (2 ^ 149) 1 256 (pow_pos 149) omega (omega only)
+
+step32_135 : step binary32 135 ≡ 1 // 16384
+step32_135 = //_same (2 ^ 135) (2 ^ 149) 1 16384 (pow_pos 149) omega (omega only)
+
+reach32_141 : reach binary32 141 ≡ nat 65536
+reach32_141 = lin step32_141 (reify atom) unfold follows in tt
+
+fl_nat32 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (nat n) ≡ nat n
+fl_nat32 n hn =
+    let e : nat n * step binary32 149 ≡ nat n =
+        ap (λ q. nat n * q) step32_149 ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_of_steps binary32 n 149 hn)
+
+fl_neg_nat32 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (𝟘 - nat n) ≡ 𝟘 - nat n
+fl_neg_nat32 n hn =
+    let e0 : 𝟘 - nat n ≡ neg (nat n) = ring (reify atom) unfold alike in tt in
+    ap (fl binary32) e0 ∙ fl-neg binary32 (nat n) ∙ ap neg (fl_nat32 n hn) ∙ sym e0
+
+fl_3_4 : fl binary32 (3 // 4) ≡ 3 // 4
+fl_3_4 =
+    let e : nat 3 * step binary32 147 ≡ 3 // 4 =
+        ap (λ q. nat 3 * q) step32_147 ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_of_steps binary32 3 147 omega)
+
+fl_1_16384 : fl binary32 (1 // 16384) ≡ 1 // 16384
+fl_1_16384 =
+    let e : nat 1 * step binary32 135 ≡ 1 // 16384 =
+        ap (λ q. nat 1 * q) step32_135 ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_of_steps binary32 1 135 omega)
+
+in_range32 : (q : ℚ) → (𝟘 - nat 65536) ≤ q → q ≤ nat 65536 → InRange binary32 q
+in_range32 q h0 h1 =
+    let big : nat 65536 ≤ largest binary32 =
+        lin tt (reify atom) unfold follows in tt in
+    (lin (h0 & big) (reify atom) unfold follows in tt,
+     lin (h1 & big) (reify atom) unfold follows in tt)
+
+fl_err_le_1_512 : (q : ℚ) → (𝟘 - nat 32768) ≤ q → q ≤ nat 32768
+    → (q - 1 // 512 ≤ fl binary32 q) × (fl binary32 q ≤ q + 1 // 512)
+fl_err_le_1_512 q hlo hhi =
+    let habs : abs q < reach binary32 141 =
+        elim (≤_dec 𝟘 q) [
+          | inl nn ↦ lin (abs_of_nonneg ℚ_algebra q nn & hhi & reach32_141) (reify atom) unfold follows in tt
+          | inr ng ↦ lin (abs_of_nonpos ℚ_algebra q (total _ _ ng) & hlo & reach32_141) (reify atom) unfold follows in tt
+        ] in
+    let err = fl_error_in_binade binary32 141 q habs in
+    let half_s : 1 // 2 * step binary32 141 ≡ 1 // 512 =
+        lin (multiple (1 // 2) step32_141) (reify atom) unfold follows in tt in
+    (lin (err.1 & half_s) (reify atom) unfold follows in tt,
+     lin (err.0 & half_s) (reify atom) unfold follows in tt)
+
+-- ---- Reusable algebraic & binary32 interval-rounding helpers
+
+nonneg_mul_bound : (a x A X : ℚ) → 𝟘 ≤ a → a ≤ A → 𝟘 ≤ x → x ≤ X → (𝟘 ≤ a * x) × (a * x ≤ A * X)
+nonneg_mul_bound a x A X ha0 ha1 hx0 hx1 =
+    let hAa : 𝟘 ≤ A - a = lin ha1 (reify atom) unfold follows in tt in
+    let h1 : 𝟘 ≤ (A - a) * x = lin (hAa ✕ hx0) (reify atom) unfold follows in tt in
+    let hA0 : 𝟘 ≤ A = lin (ha0 & ha1) (reify atom) unfold follows in tt in
+    let hXx : 𝟘 ≤ X - x = lin hx1 (reify atom) unfold follows in tt in
+    let h2 : 𝟘 ≤ A * (X - x) = lin (hA0 ✕ hXx) (reify atom) unfold follows in tt in
+    (lin (ha0 ✕ hx0) (reify atom) unfold follows in tt,
+     lin (h1 & h2) (reify atom) unfold follows in tt)
+
+sym_mul_nonneg : (a c A C : ℚ) → 𝟘 ≤ A → (𝟘 - A) ≤ a → a ≤ A → 𝟘 ≤ c → c ≤ C
+    → ((𝟘 - A * C) ≤ a * c) × (a * c ≤ A * C)
+sym_mul_nonneg a c A C hA ha0 ha1 hc0 hc1 =
+    let hAa1 : 𝟘 ≤ A + a = lin ha0 (reify atom) unfold follows in tt in
+    let hAa2 : 𝟘 ≤ A - a = lin ha1 (reify atom) unfold follows in tt in
+    let hCc : 𝟘 ≤ C - c = lin hc1 (reify atom) unfold follows in tt in
+    let p1 : 𝟘 ≤ (A + a) * c = lin (hAa1 ✕ hc0) (reify atom) unfold follows in tt in
+    let p2 : 𝟘 ≤ (A - a) * c = lin (hAa2 ✕ hc0) (reify atom) unfold follows in tt in
+    let p3 : 𝟘 ≤ A * (C - c) = lin (hA ✕ hCc) (reify atom) unfold follows in tt in
+    (lin (p1 & p3) (reify atom) unfold follows in tt,
+     lin (p2 & p3) (reify atom) unfold follows in tt)
+
+div_bound_pos : (a d lo hi : ℚ) → 𝟘 < d → lo * d ≤ a → a ≤ hi * d → (lo ≤ a / d) × (a / d ≤ hi)
+div_bound_pos a d lo hi hd hlo hhi =
+    let hinv : 𝟘 < inv d = inv-pos d hd in
+    let hinv0 : 𝟘 ≤ inv d = lin hinv (reify atom) unfold follows in tt in
+    let hdi : d * inv d ≡ 𝟙 = mul-inv_of_pos d hd in
+    let d1 : 𝟘 ≤ a - lo * d = lin hlo (reify atom) unfold follows in tt in
+    let p1 : 𝟘 ≤ (a - lo * d) * inv d = lin (d1 ✕ hinv0) (reify atom) unfold follows in tt in
+    let e1a : (a - lo * d) * inv d ≡ a / d - lo * (d * inv d) = ring (reify atom) unfold alike in tt in
+    let e1b : a / d - lo * 𝟙 ≡ a / d - lo = ring (reify atom) unfold alike in tt in
+    let e1 : (a - lo * d) * inv d ≡ a / d - lo = e1a ∙ ap (λ q. a / d - lo * q) hdi ∙ e1b in
+    let d2 : 𝟘 ≤ hi * d - a = lin hhi (reify atom) unfold follows in tt in
+    let p2 : 𝟘 ≤ (hi * d - a) * inv d = lin (d2 ✕ hinv0) (reify atom) unfold follows in tt in
+    let e2a : (hi * d - a) * inv d ≡ hi * (d * inv d) - a / d = ring (reify atom) unfold alike in tt in
+    let e2b : hi * 𝟙 - a / d ≡ hi - a / d = ring (reify atom) unfold alike in tt in
+    let e2 : (hi * d - a) * inv d ≡ hi - a / d = e2a ∙ ap (λ q. hi * q - a / d) hdi ∙ e2b in
+    (lin (p1 & e1) (reify atom) unfold follows in tt,
+     lin (p2 & e2) (reify atom) unfold follows in tt)
+
+fl_in_range : (x : Float) (q lo hi : ℚ)
+    → IsFinite x → val x ≡ fl binary32 q
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → lo ≤ q → q ≤ hi
+    → specs.InRange lo hi x
+fl_in_range x q lo hi xf xv flo fhi hlo hhi =
+    (xf,
+     lin (xv & fl_mono binary32 lo q hlo & flo) (reify atom) unfold follows in tt,
+     lin (xv & fl_mono binary32 q hi hhi & fhi) (reify atom) unfold follows in tt)
+
+f32_add_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo ≤ val x + val y → val x + val y ≤ hi
+    → specs.InRange lo hi (f32_add x y)
+f32_add_bound x y lo hi xf yf flo fhi hlo_big hhi_big hlo hhi =
+    let (rf, rv) = add_val binary32 x y xf yf
+        (in_range32 (val x + val y)
+            (lin (hlo & hlo_big) (reify atom) unfold follows in tt)
+            (lin (hhi & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_add x y) (val x + val y) lo hi rf rv flo fhi hlo hhi
+
+f32_sub_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo ≤ val x - val y → val x - val y ≤ hi
+    → specs.InRange lo hi (f32_sub x y)
+f32_sub_bound x y lo hi xf yf flo fhi hlo_big hhi_big hlo hhi =
+    let (rf, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin (hlo & hlo_big) (reify atom) unfold follows in tt)
+            (lin (hhi & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_sub x y) (val x - val y) lo hi rf rv flo fhi hlo hhi
+
+f32_mul_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo ≤ val x * val y → val x * val y ≤ hi
+    → specs.InRange lo hi (f32_mul x y)
+f32_mul_bound x y lo hi xf yf flo fhi hlo_big hhi_big hlo hhi =
+    let (rf, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin (hlo & hlo_big) (reify atom) unfold follows in tt)
+            (lin (hhi & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_mul x y) (val x * val y) lo hi rf rv flo fhi hlo hhi
+
+f32_div_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y → 𝟘 < val y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo * val y ≤ val x → val x ≤ hi * val y
+    → specs.InRange lo hi (f32_div x y)
+f32_div_bound x y lo hi xf yf hy_pos flo fhi hlo_big hhi_big hlo hhi =
+    let hy_nz : ¬ (val y ≡ 𝟘) = λ heq. lin (hy_pos & heq) (reify atom) unfold follows in tt in
+    let (q0, q1) = div_bound_pos (val x) (val y) lo hi hy_pos hlo hhi in
+    let (rf, rv) = div_val binary32 x y xf yf hy_nz
+        (in_range32 (val x / val y)
+            (lin (q0 & hlo_big) (reify atom) unfold follows in tt)
+            (lin (q1 & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_div x y) (val x / val y) lo hi rf rv flo fhi q0 q1
+
+f32_mul_unit : (x y : Float) → specs.UnitF32 x → specs.UnitF32 y → specs.UnitF32 (f32_mul x y)
+f32_mul_unit x y (xf, x0, x1) (yf, y0, y1) =
+    let (p0, p1) = nonneg_mul_bound (val x) (val y) 𝟙 𝟙 x0 x1 y0 y1 in
+    f32_mul_bound x y 𝟘 𝟙 xf yf (fl_nat32 0 omega) (fl_nat32 1 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+
+f32_clamp : (x lo_f hi_f : Float) (lo hi : ℚ)
+    → IsFinite x → HasVal lo_f lo → HasVal hi_f hi → lo ≤ hi
+    → specs.InRange lo hi (cond (f32_lt x lo_f) lo_f (cond (f32_lt hi_f x) hi_f x))
+f32_clamp x lo_f hi_f lo hi xf (lof, lov) (hif, hiv) hlh = go1 (f32_lt x lo_f) refl
+  where
+    go2 : lo ≤ val x → (b2 : Bool) → b2 ≡ f32_lt hi_f x
+        → specs.InRange lo hi (cond b2 hi_f x)
+    go2 _ true _ = (hif, lin (hiv & hlh) (reify atom) unfold follows in tt, lin hiv (reify atom) unfold follows in tt)
+    go2 hxlo false hc2 =
+        let h_not_lt : ¬ (val hi_f < val x) =
+            λ h. subst T (sym hc2) ((lt_iff hi_f x hif xf).1 h) in
+        (xf, hxlo, lin (stable _ _ h_not_lt & hiv) (reify atom) unfold follows in tt)
+
+    go1 : (b1 : Bool) → b1 ≡ f32_lt x lo_f
+        → specs.InRange lo hi (cond b1 lo_f (cond (f32_lt hi_f x) hi_f x))
+    go1 true _ = (lof, lin lov (reify atom) unfold follows in tt, lin (lov & hlh) (reify atom) unfold follows in tt)
+    go1 false hc1 =
+        let h_not_lt : ¬ (val x < val lo_f) =
+            λ h. subst T (sym hc1) ((lt_iff x lo_f xf lof).1 h) in
+        go2 (lin (stable _ _ h_not_lt & lov) (reify atom) unfold follows in tt) (f32_lt hi_f x) refl
+
+-- ---- Concrete literal facts
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_half : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 2)) (1 // 2)
+unfolding val
+lit_half = (tt, ring (reify atom) unfold alike in tt)
+
+lit_eighth : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 8)) (1 // 8)
+unfolding val
+lit_eighth = (tt, ring (reify atom) unfold alike in tt)
+
+lit_neg_8 : HasVal (f32_neg (f32_of_nat 8)) (𝟘 - nat 8)
+unfolding val
+lit_neg_8 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_eps : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 16384)) (1 // 16384)
+unfolding val
+lit_eps = (tt, ring (reify atom) unfold alike in tt)
+
+lit_hi : HasVal (f32_div (f32_of_nat 16383) (f32_of_nat 16384)) (16383 // 16384)
+unfolding val
+lit_hi = (tt, ring (reify atom) unfold alike in tt)
+
+lit_ln2 : specs.InRange 𝟘 (3 // 4) (f32_div (f32_of_nat 433217) (f32_of_nat 625000))
+unfolding val
+lit_ln2 = (tt, lin tt (reify atom) unfold follows in tt, lin tt (reify atom) unfold follows in tt)
+
+lit_inv_ln10 : specs.InRange 𝟘 (1 // 2) (f32_div (f32_of_nat 868589) (f32_of_nat 2000000))
+unfolding val
+lit_inv_ln10 = (tt, lin tt (reify atom) unfold follows in tt, lin tt (reify atom) unfold follows in tt)
+
+-- ---- 1. `ctdna_eff_prob`
+
+pub ctdna_eff_prob_proof : needs.ctdna_eff_prob-goal
+unfolding model.ctdna_eff_prob
+ctdna_eff_prob_proof vaf err (hvaf, herr) =
+    let (vf, v0, v1) = hvaf in
+    let (ef, e0, e1) = herr in
+    let one_m_err = f32_sub (f32_of_nat 1) err in
+    let one_m_vaf = f32_sub (f32_of_nat 1) vaf in
+    let h_ome : specs.UnitF32 one_m_err =
+        f32_sub_bound (f32_of_nat 1) err 𝟘 𝟙 lit_1.0 ef (fl_nat32 0 omega) (fl_nat32 1 omega)
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (e1 & lit_1.1) (reify atom) unfold follows in tt)
+            (lin (e0 & lit_1.1) (reify atom) unfold follows in tt) in
+    let h_omv : specs.UnitF32 one_m_vaf =
+        f32_sub_bound (f32_of_nat 1) vaf 𝟘 𝟙 lit_1.0 vf (fl_nat32 0 omega) (fl_nat32 1 omega)
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (v1 & lit_1.1) (reify atom) unfold follows in tt)
+            (lin (v0 & lit_1.1) (reify atom) unfold follows in tt) in
+    let (t1f, t1_0, t1_1) = f32_mul_unit vaf one_m_err hvaf h_ome in
+    let (t2f, t2_0, t2_1) = f32_mul_unit one_m_vaf err h_omv herr in
+    let (rawf, _, _) = f32_add_bound (f32_mul vaf one_m_err) (f32_mul one_m_vaf err)
+        𝟘 (nat 2) t1f t2f (fl_nat32 0 omega) (fl_nat32 2 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (t1_0 & t2_0) (reify atom) unfold follows in tt)
+        (lin (t1_1 & t2_1) (reify atom) unfold follows in tt) in
+    f32_clamp (f32_add (f32_mul vaf one_m_err) (f32_mul one_m_vaf err))
+        (f32_of_nat 0) (f32_of_nat 1) 𝟘 𝟙 rawf lit_0 lit_1 (lin tt (reify atom) unfold follows in tt)
+
+-- ---- 2. `ctdna_log1p_exp_neg`
+
+ctdna_log1p_exp_neg_tight : (d : Float) → specs.NonPosDiff d
+    → specs.InRange 𝟘 (3 // 4) (model.ctdna_log1p_exp_neg d)
+unfolding model.ctdna_log1p_exp_neg
+ctdna_log1p_exp_neg_tight d (df, _, d1) = go1 (f32_le d (f32_neg (f32_of_nat 8))) refl
+  where
+    go2 : (𝟘 - nat 8) ≤ val d → (b2 : Bool) → b2 ≡ f32_le (f32_of_nat 0) d
+        → let t = f32_add (f32_of_nat 1) (f32_mul d (f32_div (f32_of_nat 1) (f32_of_nat 8))) in
+          let t2 = f32_mul t t in
+          let v = f32_mul (f32_div (f32_of_nat 433217) (f32_of_nat 625000)) (f32_mul t2 t) in
+          specs.InRange 𝟘 (3 // 4) (cond b2 (f32_div (f32_of_nat 433217) (f32_of_nat 625000)) v)
+    go2 _ true _ = lit_ln2
+    go2 hdlo false _ =
+        let eighth = f32_div (f32_of_nat 1) (f32_of_nat 8) in
+        let ed : val d * val eighth ≡ val d * (1 // 8) =
+            lin (multiple (val d) lit_eighth.1) (reify atom) unfold follows in tt in
+        let (sf, s0, s1) = f32_mul_bound d eighth (𝟘 - 𝟙) 𝟘 df lit_eighth.0
+            (fl_neg_nat32 1 omega) (fl_nat32 0 omega)
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hdlo & ed) (reify atom) unfold follows in tt)
+            (lin (d1 & ed) (reify atom) unfold follows in tt) in
+        let t = f32_add (f32_of_nat 1) (f32_mul d eighth) in
+        let ht : specs.UnitF32 t =
+            f32_add_bound (f32_of_nat 1) (f32_mul d eighth) 𝟘 𝟙 lit_1.0 sf
+                (fl_nat32 0 omega) (fl_nat32 1 omega)
+                (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+                (lin (s0 & lit_1.1) (reify atom) unfold follows in tt)
+                (lin (s1 & lit_1.1) (reify atom) unfold follows in tt) in
+        let t2 = f32_mul t t in
+        let ht2 : specs.UnitF32 t2 = f32_mul_unit t t ht ht in
+        let (t3f, t3_0, t3_1) = f32_mul_unit t2 t ht2 ht in
+        let ln2 = f32_div (f32_of_nat 433217) (f32_of_nat 625000) in
+        let (cf, c0, c1) = lit_ln2 in
+        let (p0, p1) = nonneg_mul_bound (val ln2) (val (f32_mul t2 t)) (3 // 4) 𝟙 c0 c1 t3_0 t3_1 in
+        f32_mul_bound ln2 (f32_mul t2 t) 𝟘 (3 // 4) cf t3f (fl_nat32 0 omega) fl_3_4
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            p0 (lin p1 (reify atom) unfold follows in tt)
+
+    go1 : (b1 : Bool) → b1 ≡ f32_le d (f32_neg (f32_of_nat 8))
+        → let t = f32_add (f32_of_nat 1) (f32_mul d (f32_div (f32_of_nat 1) (f32_of_nat 8))) in
+          let t2 = f32_mul t t in
+          let v = f32_mul (f32_div (f32_of_nat 433217) (f32_of_nat 625000)) (f32_mul t2 t) in
+          specs.InRange 𝟘 (3 // 4)
+              (cond b1 (f32_of_nat 0) (cond (f32_le (f32_of_nat 0) d) (f32_div (f32_of_nat 433217) (f32_of_nat 625000)) v))
+    go1 true _ = (lit_0.0, lin lit_0.1 (reify atom) unfold follows in tt, lin lit_0.1 (reify atom) unfold follows in tt)
+    go1 false hc1 =
+        let neg8 = f32_neg (f32_of_nat 8) in
+        let h_not_le : ¬ (val d ≤ val neg8) =
+            λ h. subst T (sym hc1) ((le_iff d neg8 df lit_neg_8.0).1 h) in
+        let hdlo : (𝟘 - nat 8) ≤ val d =
+            lin (h_not_le & lit_neg_8.1) (reify atom) unfold follows in tt in
+        go2 hdlo (f32_le (f32_of_nat 0) d) refl
+
+pub ctdna_log1p_exp_neg_proof : needs.ctdna_log1p_exp_neg-goal
+ctdna_log1p_exp_neg_proof d hd =
+    let (rf, r0, r1) = ctdna_log1p_exp_neg_tight d hd in
+    (rf, r0, lin r1 (reify atom) unfold follows in tt)
+
+-- ---- 3. `ctdna_lse2`
+
+lse2_ordered : (m lo : Float) → specs.ValidLogLik m → specs.ValidLogLik lo → val lo ≤ val m
+    → let r = f32_add m (model.ctdna_log1p_exp_neg (f32_sub lo m)) in
+      IsFinite r × (val m ≤ val r) × (val lo ≤ val r) × (val r ≤ val m + 𝟙)
+lse2_ordered m lo ((mf, m0, m1), m_fl) ((lof, lo0, lo1), _) hlm =
+    let (df, d0, d1) = f32_sub_bound lo m (𝟘 - nat 10000) 𝟘 lof mf
+        (fl_neg_nat32 10000 omega) (fl_nat32 0 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lo0 & m1) (reify atom) unfold follows in tt)
+        (lin hlm (reify atom) unfold follows in tt) in
+    let hd : specs.NonPosDiff (f32_sub lo m) =
+        (df, lin d0 (reify atom) unfold follows in tt, d1) in
+    let e = model.ctdna_log1p_exp_neg (f32_sub lo m) in
+    let (ef, e0, e1) = ctdna_log1p_exp_neg_tight (f32_sub lo m) hd in
+    let (rf, rv) = add_val binary32 m e mf ef
+        (in_range32 (val m + val e)
+            (lin (m0 & e0) (reify atom) unfold follows in tt)
+            (lin (m1 & e1) (reify atom) unfold follows in tt)) in
+    let h_ge_m : val m ≤ val (f32_add m e) =
+        let h_mono = fl_mono binary32 (val m) (val m + val e) (lin e0 (reify atom) unfold follows in tt) in
+        lin (rv & h_mono & m_fl) (reify atom) unfold follows in tt in
+    let (_, herr1) = fl_err_le_1_512 (val m + val e)
+        (lin (m0 & e0) (reify atom) unfold follows in tt)
+        (lin (m1 & e1) (reify atom) unfold follows in tt) in
+    (rf,
+     h_ge_m,
+     lin (hlm & h_ge_m) (reify atom) unfold follows in tt,
+     lin (rv & herr1 & e1) (reify atom) unfold follows in tt)
+
+pub ctdna_lse2_proof : needs.ctdna_lse2-goal
+unfolding model.ctdna_lse2
+ctdna_lse2_proof a b (ha, hb) = go (f32_le b a) refl
+  where
+    go : (c : Bool) → c ≡ f32_le b a
+        → let m = cond c a b in
+          let lo = cond c b a in
+          let r = f32_add m (model.ctdna_log1p_exp_neg (f32_sub lo m)) in
+          IsFinite r × (val a ≤ val r) × (val b ≤ val r)
+          × ((val a ≤ val b) → val r ≤ val b + 𝟙)
+          × ((val b ≤ val a) → val r ≤ val a + 𝟙)
+    go true hc =
+        let hba : val b ≤ val a = (le_iff b a hb.0.0 ha.0.0).0 (subst T hc tt) in
+        let (rf, ha_r, hb_r, h_up) = lse2_ordered a b ha hb hba in
+        (rf, ha_r, hb_r,
+         λ hab. lin (h_up & hba & hab) (reify atom) unfold follows in tt,
+         λ _. h_up)
+    go false hc =
+        let h_not_le : ¬ (val b ≤ val a) =
+            λ h. subst T (sym hc) ((le_iff b a hb.0.0 ha.0.0).1 h) in
+        let hab : val a ≤ val b = lin h_not_le (reify atom) unfold follows in tt in
+        let (rf, hb_r, ha_r, h_up) = lse2_ordered b a hb ha hab in
+        (rf, ha_r, hb_r,
+         λ _. h_up,
+         λ hba. absurd (h_not_le hba))
+
+-- ---- 4. `ctdna_lod_score`
+
+pub ctdna_lod_score_proof : needs.ctdna_lod_score-goal
+unfolding model.ctdna_lod_score
+ctdna_lod_score_proof ll_alt ll_null (((af, a0, a1), _), ((nf, n0, n1), _)) =
+    let inv_ln10 = f32_div (f32_of_nat 868589) (f32_of_nat 2000000) in
+    let diff = f32_sub ll_alt ll_null in
+    let (df, dv) = sub_val binary32 ll_alt ll_null af nf
+        (in_range32 (val ll_alt - val ll_null)
+            (lin (a0 & n1) (reify atom) unfold follows in tt)
+            (lin (a1 & n0) (reify atom) unfold follows in tt)) in
+    let (_, d0, d1) = fl_in_range diff (val ll_alt - val ll_null)
+        (𝟘 - nat 10000) (nat 10000) df dv
+        (fl_neg_nat32 10000 omega) (fl_nat32 10000 omega)
+        (lin (a0 & n1) (reify atom) unfold follows in tt)
+        (lin (a1 & n0) (reify atom) unfold follows in tt) in
+    let (cf, c0, c1) = lit_inv_ln10 in
+    let (p0, p1) = sym_mul_nonneg (val diff) (val inv_ln10) (nat 10000) (1 // 2)
+        (lin tt (reify atom) unfold follows in tt) d0 d1 c0 c1 in
+    let (rf, rv) = mul_val binary32 diff inv_ln10 df cf
+        (in_range32 (val diff * val inv_ln10)
+            (lin p0 (reify atom) unfold follows in tt)
+            (lin p1 (reify atom) unfold follows in tt)) in
+    let (_, r0, r1) = fl_in_range (f32_mul diff inv_ln10) (val diff * val inv_ln10)
+        (𝟘 - nat 5000) (nat 5000) rf rv
+        (fl_neg_nat32 5000 omega) (fl_nat32 5000 omega)
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt) in
+    ((rf, lin r0 (reify atom) unfold follows in tt, lin r1 (reify atom) unfold follows in tt),
+     λ hna.
+         let hdiff0 : 𝟘 ≤ val diff =
+             lin (dv & fl_nonneg binary32 (val ll_alt - val ll_null)
+                 (lin hna (reify atom) unfold follows in tt)) (reify atom) unfold follows in tt in
+         let hp0 : 𝟘 ≤ val diff * val inv_ln10 =
+             lin (hdiff0 ✕ c0) (reify atom) unfold follows in tt in
+         lin (rv & fl_nonneg binary32 (val diff * val inv_ln10) hp0) (reify atom) unfold follows in tt)
+
+-- ---- 5. `ctdna_vaf_clamp`
+
+pub ctdna_vaf_clamp_proof : needs.ctdna_vaf_clamp-goal
+unfolding model.ctdna_vaf_clamp
+ctdna_vaf_clamp_proof vaf hvaf =
+    f32_clamp vaf
+        (f32_div (f32_of_nat 1) (f32_of_nat 16384))
+        (f32_div (f32_of_nat 16383) (f32_of_nat 16384))
+        (1 // 16384) (16383 // 16384) hvaf lit_eps lit_hi
+        (lin tt (reify atom) unfold follows in tt)
+
+-- ---- 6. `ctdna_bb_alpha`
+
+pub ctdna_bb_alpha_proof : needs.ctdna_bb_alpha-goal
+unfolding model.ctdna_bb_alpha
+ctdna_bb_alpha_proof p conc ((pf, p0, p1), (cf, c0, c1)) =
+    let hp_lo : 𝟘 ≤ val p - 1 // 16384 = lin p0 (reify atom) unfold follows in tt in
+    let hc_lo : 𝟘 ≤ val conc - 𝟙 = lin c0 (reify atom) unfold follows in tt in
+    let h_prod_lo : 1 // 16384 ≤ val p * val conc =
+        lin ((hp_lo ✕ hc_lo) & p0 & c0) (reify atom) unfold follows in tt in
+    let (_, h_prod_hi) = nonneg_mul_bound (val p) (val conc) 𝟙 (nat 4096)
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+        (lin c0 (reify atom) unfold follows in tt)
+        (lin c1 (reify atom) unfold follows in tt) in
+    let (rf, r0, r1) = f32_mul_bound p conc (1 // 16384) (nat 4096) pf cf
+        fl_1_16384 (fl_nat32 4096 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        h_prod_lo (lin h_prod_hi (reify atom) unfold follows in tt) in
+    (rf, r0, lin r1 (reify atom) unfold follows in tt)
+
+-- ---- 7. `ctdna_posterior_prob`
+
+f32_abs_bound : (x : Float) (M : ℚ) → specs.InRange (𝟘 - M) M x
+    → specs.InRange 𝟘 M (cond (f32_lt x (f32_of_nat 0)) (f32_neg x) x)
+f32_abs_bound x M (xf, x0, x1) = go (f32_lt x (f32_of_nat 0)) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt x (f32_of_nat 0)
+        → specs.InRange 𝟘 M (cond b (f32_neg x) x)
+    go true hc =
+        let hlt : val x < val (f32_of_nat 0) = (lt_iff x (f32_of_nat 0) xf lit_0.0).0 (subst T hc tt) in
+        let (nxf, nxv) = neg_val x xf in
+        (nxf,
+         lin (hlt & lit_0.1 & nxv) (reify atom) unfold follows in tt,
+         lin (x0 & nxv) (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val x < val (f32_of_nat 0)) =
+            λ h. subst T (sym hc) ((lt_iff x (f32_of_nat 0) xf lit_0.0).1 h) in
+        (xf, lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt, x1)
+
+pub ctdna_posterior_prob_proof : needs.ctdna_posterior_prob-goal
+unfolding model.ctdna_posterior_prob
+ctdna_posterior_prob_proof logit (lf, l0, l1) =
+    let abs_x = cond (f32_lt logit (f32_of_nat 0)) (f32_neg logit) logit in
+    let (af, a0, a1) = f32_abs_bound logit (nat 64)
+        (lf, lin l0 (reify atom) unfold follows in tt, lin l1 (reify atom) unfold follows in tt) in
+    let denom = f32_add (f32_of_nat 1) abs_x in
+    let (df, d0, _) = f32_add_bound (f32_of_nat 1) abs_x 𝟙 (nat 65) lit_1.0 af
+        (fl_nat32 1 omega) (fl_nat32 65 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (a0 & lit_1.1) (reify atom) unfold follows in tt)
+        (lin (a1 & lit_1.1) (reify atom) unfold follows in tt) in
+    let frac = f32_div logit denom in
+    let (ff, f0, f1) = f32_div_bound logit denom (𝟘 - nat 64) (nat 64) lf df
+        (lin d0 (reify atom) unfold follows in tt)
+        (fl_neg_nat32 64 omega) (fl_nat32 64 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (l0 & d0) (reify atom) unfold follows in tt)
+        (lin (l1 & d0) (reify atom) unfold follows in tt) in
+    let half = f32_div (f32_of_nat 1) (f32_of_nat 2) in
+    let ehf : val half * val frac ≡ (1 // 2) * val frac =
+        lin (multiple (val frac) lit_half.1) (reify atom) unfold follows in tt in
+    let (mf, m0, m1) = f32_mul_bound half frac (𝟘 - nat 32) (nat 32) lit_half.0 ff
+        (fl_neg_nat32 32 omega) (fl_nat32 32 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (f0 & ehf) (reify atom) unfold follows in tt)
+        (lin (f1 & ehf) (reify atom) unfold follows in tt) in
+    let p = f32_add half (f32_mul half frac) in
+    let (pf, _, _) = f32_add_bound half (f32_mul half frac) (𝟘 - nat 33) (nat 33) lit_half.0 mf
+        (fl_neg_nat32 33 omega) (fl_nat32 33 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (m0 & lit_half.1) (reify atom) unfold follows in tt)
+        (lin (m1 & lit_half.1) (reify atom) unfold follows in tt) in
+    f32_clamp p (f32_of_nat 0) (f32_of_nat 1) 𝟘 𝟙 pf lit_0 lit_1 (lin tt (reify atom) unfold follows in tt)
+
+-- ---- 8. `ctdna_eff_prob16`
+
+pub ctdna_eff_prob16_proof : needs.ctdna_eff_prob16-goal
+unfolding model.ctdna_eff_prob16
+ctdna_eff_prob16_proof vaf err (hv, he) =
+    ((ctdna_eff_prob_proof vaf.l0  err.l0  (hv.0,  he.0),
+      ctdna_eff_prob_proof vaf.l1  err.l1  (hv.1,  he.1),
+      ctdna_eff_prob_proof vaf.l2  err.l2  (hv.2,  he.2),
+      ctdna_eff_prob_proof vaf.l3  err.l3  (hv.3,  he.3),
+      ctdna_eff_prob_proof vaf.l4  err.l4  (hv.4,  he.4),
+      ctdna_eff_prob_proof vaf.l5  err.l5  (hv.5,  he.5),
+      ctdna_eff_prob_proof vaf.l6  err.l6  (hv.6,  he.6),
+      ctdna_eff_prob_proof vaf.l7  err.l7  (hv.7,  he.7),
+      ctdna_eff_prob_proof vaf.l8  err.l8  (hv.8,  he.8),
+      ctdna_eff_prob_proof vaf.l9  err.l9  (hv.9,  he.9),
+      ctdna_eff_prob_proof vaf.l10 err.l10 (hv.10, he.10),
+      ctdna_eff_prob_proof vaf.l11 err.l11 (hv.11, he.11),
+      ctdna_eff_prob_proof vaf.l12 err.l12 (hv.12, he.12),
+      ctdna_eff_prob_proof vaf.l13 err.l13 (hv.13, he.13),
+      ctdna_eff_prob_proof vaf.l14 err.l14 (hv.14, he.14),
+      ctdna_eff_prob_proof vaf.l15 err.l15 (hv.15, he.15)),
+     refl, refl)
+
+-- ---- Complete proof record
+
+pub verified : needs.AllVerified
+verified = record {
+    ctdna_eff_prob_ok = ctdna_eff_prob_proof;
+    ctdna_log1p_exp_neg_ok = ctdna_log1p_exp_neg_proof;
+    ctdna_lse2_ok = ctdna_lse2_proof;
+    ctdna_lod_score_ok = ctdna_lod_score_proof;
+    ctdna_vaf_clamp_ok = ctdna_vaf_clamp_proof;
+    ctdna_bb_alpha_ok = ctdna_bb_alpha_proof;
+    ctdna_posterior_prob_ok = ctdna_posterior_prob_proof;
+    ctdna_eff_prob16_ok = ctdna_eff_prob16_proof
+}

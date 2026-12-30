@@ -1,0 +1,71 @@
+{
+  "name": "goose_torch",
+  "entry": "main.goose",
+  "sources": ["torch_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": { "GooseTorchSpec": "specs" },
+  "spec-imports": [
+    "from GooseTorchSpec use InRange, ValidAct, ValidPosAct, ValidEps, AllAct16, AllPosAct16, AllReluEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌-◌, ◌//◌, ◌<◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "torch_core.goose",
+      "func": "gt_relu",
+      "requires-antt": "ValidAct x",
+      "ensures-antt": "ValidPosAct result × (val x ≤ val result)"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_relu_bwd",
+      "requires-antt": "ValidAct x × ValidAct dy",
+      "ensures-antt": "ValidAct result × ((val x ≤ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_gelu_approx",
+      "requires-antt": "ValidAct x",
+      "ensures-antt": "ValidAct result × ((val x ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_softmax_shift",
+      "requires-antt": "ValidAct x × ValidAct m",
+      "ensures-antt": "InRange (𝟘 - (128 // 1)) (128 // 1) result × ((val x ≤ val m) → (val result ≤ 𝟘))"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_cross_entropy",
+      "requires-antt": "InRange 𝟘 (64 // 1) lse_shifted × InRange (𝟘 - (64 // 1)) 𝟘 target_shifted",
+      "ensures-antt": "InRange 𝟘 (128 // 1) result"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_rmsnorm_denom",
+      "requires-antt": "InRange 𝟘 (255 // 1) mean_sq × ValidEps eps",
+      "ensures-antt": "InRange (1 // 4096) (256 // 1) result"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_causal_mask",
+      "requires-antt": "InRange 𝟘 (1024 // 1) q_pos × InRange 𝟘 (1024 // 1) k_pos",
+      "ensures-antt": "InRange (𝟘 - (1024 // 1)) 𝟘 result × ((val q_pos < val k_pos) → (val result ≡ 𝟘 - (1024 // 1))) × ((val k_pos ≤ val q_pos) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_adamw_step",
+      "requires-antt": "InRange (𝟘 - (64 // 1)) (64 // 1) w × InRange (𝟘 - (64 // 1)) (64 // 1) m_hat × InRange 𝟘 (64 // 1) inv_denom × InRange 𝟘 (1 // 64) lr × InRange 𝟘 𝟙 wd",
+      "ensures-antt": "InRange (𝟘 - (128 // 1)) (128 // 1) result"
+    },
+    {
+      "file": "torch_core.goose",
+      "func": "gt_relu16",
+      "requires-antt": "AllAct16 x",
+      "ensures-antt": "AllPosAct16 result × AllReluEq16 model.gt_relu x result"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "equation",
+  "src": "../../../../upstream/rattle/rattle/examples/ray_tracer/equation/specs",
+  "mounts": {
+    "std": "../../../../upstream/rattle/antt/lib",
+    "native": "../../../../upstream/rattle/antt/lib/native",
+    "reals": "../../../../upstream/rattle/antt/lib/reals",
+    "RattleIntegers": "../../../../upstream/rattle/rattle/logic/semantics/integers",
+    "RattleFloats": "../../../../upstream/rattle/rattle/logic/floats",
+    "Rattle.darboux.specs": "../darboux",
+    "Rattle.optics.types": "../../.goose-antt/types",
+    "Rattle.optics.specs": "../optics",
+    "Rattle.equation.specs": "."
+  },
+  "native-extensions": [
+    "nat"
+  ]
+}

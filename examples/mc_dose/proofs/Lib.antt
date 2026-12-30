@@ -1,0 +1,298 @@
+-- Zero-axiom IEEE 754 binary32 & integer AnTT proofs for `examples/mc_dose`
+-- (Clinical oncology Monte Carlo radiation therapy photon dose transport).
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul,
+    f32_neg, f32_of_nat, f32_sub
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use InRange, add_val, div_val, mul_val, sub_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Rounding use fl-neg, fl_mono, fl_nonneg, fl_of_steps
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, fl, largest, step, val
+from reals.Rational.Rat use inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌/◌, ◌<◌, ◌≤◌
+from reals.Rational.RatFacts use inv-pos, mul-inv_of_pos
+from reals.Rational.RatLaws use stable, ≤_dec
+from std.Bool use Bool, cond, false, true, true≢false, ◌&&◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use McDoseSpecs as specs
+use model as model
+use needs as needs
+
+-- ---- Exact binary32 grid & rounding helpers
+
+step32_149 : step binary32 149 ≡ 𝟙
+step32_149 = //_same (2 ^ 149) (2 ^ 149) 1 1 (pow_pos 149) omega (omega only)
+
+fl_nat32 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (nat n) ≡ nat n
+fl_nat32 n hn =
+    let e : nat n * step binary32 149 ≡ nat n =
+        ap (λ q. nat n * q) step32_149 ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_of_steps binary32 n 149 hn)
+
+fl_neg_nat32 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (𝟘 - nat n) ≡ 𝟘 - nat n
+fl_neg_nat32 n hn =
+    let e0 : 𝟘 - nat n ≡ neg (nat n) = ring (reify atom) unfold alike in tt in
+    ap (fl binary32) e0 ∙ fl-neg binary32 (nat n) ∙ ap neg (fl_nat32 n hn) ∙ sym e0
+
+fl32_one : fl binary32 𝟙 ≡ 𝟙
+fl32_one = fl_nat32 1 omega
+
+in_range32_small : (q : ℚ) → (𝟘 - nat 100000) ≤ q → q ≤ nat 100000 → InRange binary32 q
+in_range32_small q h0 h1 =
+    let big : nat 100000 ≤ largest binary32 =
+        lin tt (reify atom) unfold follows in tt in
+    (lin (h0 & big) (reify atom) unfold follows in tt,
+     lin (h1 & big) (reify atom) unfold follows in tt)
+
+div_bound_pos : (a d lo hi : ℚ) → 𝟘 < d → lo * d ≤ a → a ≤ hi * d → (lo ≤ a / d) × (a / d ≤ hi)
+div_bound_pos a d lo hi hd hlo hhi =
+    let hinv : 𝟘 < inv d = inv-pos d hd in
+    let hinv0 : 𝟘 ≤ inv d = lin hinv (reify atom) unfold follows in tt in
+    let hdi : d * inv d ≡ 𝟙 = mul-inv_of_pos d hd in
+    let d1 : 𝟘 ≤ a - lo * d = lin hlo (reify atom) unfold follows in tt in
+    let p1 : 𝟘 ≤ (a - lo * d) * inv d = lin (d1 ✕ hinv0) (reify atom) unfold follows in tt in
+    let e1a : (a - lo * d) * inv d ≡ a / d - lo * (d * inv d) = ring (reify atom) unfold alike in tt in
+    let e1b : a / d - lo * 𝟙 ≡ a / d - lo = ring (reify atom) unfold alike in tt in
+    let e1 : (a - lo * d) * inv d ≡ a / d - lo = e1a ∙ ap (λ q. a / d - lo * q) hdi ∙ e1b in
+    let d2 : 𝟘 ≤ hi * d - a = lin hhi (reify atom) unfold follows in tt in
+    let p2 : 𝟘 ≤ (hi * d - a) * inv d = lin (d2 ✕ hinv0) (reify atom) unfold follows in tt in
+    let e2a : (hi * d - a) * inv d ≡ hi * (d * inv d) - a / d = ring (reify atom) unfold alike in tt in
+    let e2b : hi * 𝟙 - a / d ≡ hi - a / d = ring (reify atom) unfold alike in tt in
+    let e2 : (hi * d - a) * inv d ≡ hi - a / d = e2a ∙ ap (λ q. hi * q - a / d) hdi ∙ e2b in
+    (lin (p1 & e1) (reify atom) unfold follows in tt,
+     lin (p2 & e2) (reify atom) unfold follows in tt)
+
+nonneg_mul_bound : (a x A X : ℚ) → 𝟘 ≤ a → a ≤ A → 𝟘 ≤ x → x ≤ X → (𝟘 ≤ a * x) × (a * x ≤ A * X)
+nonneg_mul_bound a x A X ha0 ha1 hx0 hx1 =
+    let hAa : 𝟘 ≤ A - a = lin ha1 (reify atom) unfold follows in tt in
+    let h1 : 𝟘 ≤ (A - a) * x = lin (hAa ✕ hx0) (reify atom) unfold follows in tt in
+    let hA0 : 𝟘 ≤ A = lin (ha0 & ha1) (reify atom) unfold follows in tt in
+    let hXx : 𝟘 ≤ X - x = lin hx1 (reify atom) unfold follows in tt in
+    let h2 : 𝟘 ≤ A * (X - x) = lin (hA0 ✕ hXx) (reify atom) unfold follows in tt in
+    (lin (ha0 ✕ hx0) (reify atom) unfold follows in tt,
+     lin (h1 & h2) (reify atom) unfold follows in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_neg1 : HasVal (f32_neg (f32_of_nat 1)) (𝟘 - 𝟙)
+unfolding val
+lit_neg1 = (tt, ring (reify atom) unfold alike in tt)
+
+-- ---- 1. `mc_woodcock_prob`
+
+pub mc_woodcock_prob_proof : needs.mc_woodcock_prob-goal
+unfolding model.mc_woodcock_prob
+mc_woodcock_prob_proof mu_l mu_m (fl_, fm_, hl0, hlm, hm0, hm1) =
+    let hm_pos : 𝟘 < val mu_m = lin hm0 (reify atom) unfold follows in tt in
+    let hm_nz : ¬ (val mu_m ≡ 𝟘) = λ heq. lin (hm_pos & heq) (reify atom) unfold follows in tt in
+    let (r0, r1) = div_bound_pos (val mu_l) (val mu_m) 𝟘 𝟙 hm_pos
+        (lin hl0 (reify atom) unfold follows in tt)
+        (lin hlm (reify atom) unfold follows in tt) in
+    let (rf, rv) = div_val binary32 mu_l mu_m fl_ fm_ hm_nz
+        (in_range32_small (val mu_l / val mu_m) (lin r0 (reify atom) unfold follows in tt) (lin r1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary32 (val mu_l / val mu_m) r0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 (val mu_l / val mu_m) 𝟙 r1 & fl32_one) (reify atom) unfold follows in tt)
+
+-- ---- 2. `mc_compton_ratio`
+
+pub mc_compton_ratio_proof : needs.mc_compton_ratio-goal
+unfolding model.mc_compton_ratio
+mc_compton_ratio_proof k c ((kf, k0, k1), (cf, c0, c1)) =
+    let omc0 : 𝟘 ≤ val (f32_of_nat 1) - val c = lin (c1 & lit_1.1) (reify atom) unfold follows in tt in
+    let omc1 : val (f32_of_nat 1) - val c ≤ nat 2 = lin (c0 & lit_1.1) (reify atom) unfold follows in tt in
+    let (of_, ov) = sub_val binary32 (f32_of_nat 1) c lit_1.0 cf
+        (in_range32_small (val (f32_of_nat 1) - val c) (lin omc0 (reify atom) unfold follows in tt) (lin omc1 (reify atom) unfold follows in tt)) in
+    let omc = f32_sub (f32_of_nat 1) c in
+    let o_lo : 𝟘 ≤ val omc = lin (ov & fl_nonneg binary32 (val (f32_of_nat 1) - val c) omc0) (reify atom) unfold follows in tt in
+    let o_hi : val omc ≤ nat 2 = lin (ov & fl_mono binary32 (val (f32_of_nat 1) - val c) (nat 2) omc1 & fl_nat32 2 omega) (reify atom) unfold follows in tt in
+    let (p0, p1) = nonneg_mul_bound (val k) (val omc) (nat 64) (nat 2) k0 k1 o_lo o_hi in
+    let p1' : val k * val omc ≤ nat 128 = lin p1 (reify atom) unfold follows in tt in
+    let (pf, pv) = mul_val binary32 k omc kf of_
+        (in_range32_small (val k * val omc) (lin p0 (reify atom) unfold follows in tt) (lin p1' (reify atom) unfold follows in tt)) in
+    let p_lo : 𝟘 ≤ val (f32_mul k omc) = lin (pv & fl_nonneg binary32 (val k * val omc) p0) (reify atom) unfold follows in tt in
+    let p_hi : val (f32_mul k omc) ≤ nat 128 = lin (pv & fl_mono binary32 (val k * val omc) (nat 128) p1' & fl_nat32 128 omega) (reify atom) unfold follows in tt in
+    let d0_raw : 𝟙 ≤ val (f32_of_nat 1) + val (f32_mul k omc) = lin (p_lo & lit_1.1) (reify atom) unfold follows in tt in
+    let d1_raw : val (f32_of_nat 1) + val (f32_mul k omc) ≤ nat 129 = lin (p_hi & lit_1.1) (reify atom) unfold follows in tt in
+    let (df, dv) = add_val binary32 (f32_of_nat 1) (f32_mul k omc) lit_1.0 pf
+        (in_range32_small (val (f32_of_nat 1) + val (f32_mul k omc)) (lin d0_raw (reify atom) unfold follows in tt) (lin d1_raw (reify atom) unfold follows in tt)) in
+    let denom = f32_add (f32_of_nat 1) (f32_mul k omc) in
+    let d_ge1 : 𝟙 ≤ val denom = lin (dv & fl_mono binary32 𝟙 (val (f32_of_nat 1) + val (f32_mul k omc)) d0_raw & fl32_one) (reify atom) unfold follows in tt in
+    let d_pos : 𝟘 < val denom = lin d_ge1 (reify atom) unfold follows in tt in
+    let d_nz : ¬ (val denom ≡ 𝟘) = λ heq. lin (d_pos & heq) (reify atom) unfold follows in tt in
+    let (r0, r1) = div_bound_pos (val (f32_of_nat 1)) (val denom) 𝟘 𝟙 d_pos
+        (lin lit_1.1 (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & d_ge1) (reify atom) unfold follows in tt) in
+    let (rf, rv) = div_val binary32 (f32_of_nat 1) denom lit_1.0 df d_nz
+        (in_range32_small (val (f32_of_nat 1) / val denom) (lin r0 (reify atom) unfold follows in tt) (lin r1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary32 (val (f32_of_nat 1) / val denom) r0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 (val (f32_of_nat 1) / val denom) 𝟙 r1 & fl32_one) (reify atom) unfold follows in tt)
+
+-- ---- 3. `mc_compton_energy` (0 <= E' <= E)
+
+pub mc_compton_energy_proof : needs.mc_compton_energy-goal
+unfolding model.mc_compton_energy
+mc_compton_energy_proof e eps ((ef, fl_e, e0, e1), (epf, ep0, ep1)) =
+    let h1ep : 𝟘 ≤ 𝟙 - val eps = lin ep1 (reify atom) unfold follows in tt in
+    let hdiff : 𝟘 ≤ val e * (𝟙 - val eps) = lin (e0 ✕ h1ep) (reify atom) unfold follows in tt in
+    let r0 : 𝟘 ≤ val e * val eps = lin (e0 ✕ ep0) (reify atom) unfold follows in tt in
+    let r1 : val e * val eps ≤ val e = lin hdiff (reify atom) unfold follows in tt in
+    let (rf, rv) = mul_val binary32 e eps ef epf
+        (in_range32_small (val e * val eps) (lin r0 (reify atom) unfold follows in tt) (lin (r1 & e1) (reify atom) unfold follows in tt)) in
+    (ef, rf,
+     lin (rv & fl_nonneg binary32 (val e * val eps) r0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 (val e * val eps) (val e) r1 & fl_e) (reify atom) unfold follows in tt)
+
+-- ---- 4. `mc_deposit_energy` (0 <= E_dep <= E)
+
+pub mc_deposit_energy_proof : needs.mc_deposit_energy-goal
+unfolding model.mc_deposit_energy
+mc_deposit_energy_proof e ep ((ef, fl_e, e0, e1), (_, epf, ep0, eple)) =
+    let d0 : 𝟘 ≤ val e - val ep = lin eple (reify atom) unfold follows in tt in
+    let d1 : val e - val ep ≤ val e = lin ep0 (reify atom) unfold follows in tt in
+    let (rf, rv) = sub_val binary32 e ep ef epf
+        (in_range32_small (val e - val ep) (lin d0 (reify atom) unfold follows in tt) (lin (d1 & e1) (reify atom) unfold follows in tt)) in
+    (ef, rf,
+     lin (rv & fl_nonneg binary32 (val e - val ep) d0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 (val e - val ep) (val e) d1 & fl_e) (reify atom) unfold follows in tt)
+
+-- ---- 5. `mc_cos_clamp`
+
+pub mc_cos_clamp_proof : needs.mc_cos_clamp-goal
+unfolding model.mc_cos_clamp
+mc_cos_clamp_proof c cf = go_lo (f32_lt c (f32_neg (f32_of_nat 1))) refl
+  where
+    neg1 : Float
+    neg1 = f32_neg (f32_of_nat 1)
+
+    go_hi : (b : Bool) → b ≡ f32_lt (f32_of_nat 1) c → (𝟘 - 𝟙) ≤ val c
+        → specs.CosRange (cond b (f32_of_nat 1) c)
+    go_hi true _ _ = (lit_1.0, lin lit_1.1 (reify atom) unfold follows in tt, lin lit_1.1 (reify atom) unfold follows in tt)
+    go_hi false hc hge =
+        let not_gt : ¬ (val (f32_of_nat 1) < val c) = λ hlt.
+            subst T (sym hc) ((lt_iff (f32_of_nat 1) c lit_1.0 cf).1 hlt) in
+        let hle : val c ≤ val (f32_of_nat 1) = stable _ _ not_gt in
+        (cf, hge, lin (hle & lit_1.1) (reify atom) unfold follows in tt)
+
+    go_lo : (b : Bool) → b ≡ f32_lt c neg1
+        → specs.CosRange (cond b neg1 (cond (f32_lt (f32_of_nat 1) c) (f32_of_nat 1) c))
+    go_lo true _ = (lit_neg1.0, lin lit_neg1.1 (reify atom) unfold follows in tt, lin lit_neg1.1 (reify atom) unfold follows in tt)
+    go_lo false hc =
+        let not_lt : ¬ (val c < val neg1) = λ hlt.
+            subst T (sym hc) ((lt_iff c neg1 cf lit_neg1.0).1 hlt) in
+        let hge : val neg1 ≤ val c = stable _ _ not_lt in
+        go_hi (f32_lt (f32_of_nat 1) c) refl (lin (hge & lit_neg1.1) (reify atom) unfold follows in tt)
+
+-- ---- 6. `mc_sin2_from_cos` (0 <= 1 - c^2 <= 1)
+
+pub mc_sin2_from_cos_proof : needs.mc_sin2_from_cos-goal
+unfolding model.mc_sin2_from_cos
+mc_sin2_from_cos_proof c (cf, c0, c1) =
+    let h1pc : 𝟘 ≤ 𝟙 + val c = lin c0 (reify atom) unfold follows in tt in
+    let h1mc : 𝟘 ≤ 𝟙 - val c = lin c1 (reify atom) unfold follows in tt in
+    let hc2_le1 : val c * val c ≤ 𝟙 =
+        let p : 𝟘 ≤ (𝟙 + val c) * (𝟙 - val c) = lin (h1pc ✕ h1mc) (reify atom) unfold follows in tt in
+        lin p (reify atom) unfold follows in tt in
+    let hc2_ge0 : 𝟘 ≤ val c * val c = elim (≤_dec 𝟘 (val c)) [
+        inl h0 ↦ lin (h0 ✕ h0) (reify atom) unfold follows in tt
+      | inr hneg ↦
+          let hn : 𝟘 ≤ 𝟘 - val c = lin hneg (reify atom) unfold follows in tt in
+          lin (hn ✕ hn) (reify atom) unfold follows in tt
+    ] in
+    let (sqf, sqv) = mul_val binary32 c c cf cf
+        (in_range32_small (val c * val c) (lin hc2_ge0 (reify atom) unfold follows in tt) (lin hc2_le1 (reify atom) unfold follows in tt)) in
+    let sq0 : 𝟘 ≤ val (f32_mul c c) = lin (sqv & fl_nonneg binary32 (val c * val c) hc2_ge0) (reify atom) unfold follows in tt in
+    let sq1 : val (f32_mul c c) ≤ 𝟙 = lin (sqv & fl_mono binary32 (val c * val c) 𝟙 hc2_le1 & fl32_one) (reify atom) unfold follows in tt in
+    let d0 : 𝟘 ≤ val (f32_of_nat 1) - val (f32_mul c c) = lin (sq1 & lit_1.1) (reify atom) unfold follows in tt in
+    let d1 : val (f32_of_nat 1) - val (f32_mul c c) ≤ 𝟙 = lin (sq0 & lit_1.1) (reify atom) unfold follows in tt in
+    let (rf, rv) = sub_val binary32 (f32_of_nat 1) (f32_mul c c) lit_1.0 sqf
+        (in_range32_small (val (f32_of_nat 1) - val (f32_mul c c)) (lin d0 (reify atom) unfold follows in tt) (lin d1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary32 (val (f32_of_nat 1) - val (f32_mul c c)) d0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 (val (f32_of_nat 1) - val (f32_mul c c)) 𝟙 d1 & fl32_one) (reify atom) unfold follows in tt)
+
+-- ---- 7. `mc_voxel_in_bounds`
+
+and_true_l : (a b : Bool) → (a && b) ≡ true → a ≡ true
+and_true_l true _ _ = refl
+and_true_l false _ h = absurd (true≢false (sym h))
+
+and_true_r : (a b : Bool) → (a && b) ≡ true → b ≡ true
+and_true_r true b h = h
+and_true_r false _ h = absurd (true≢false (sym h))
+
+pub mc_voxel_in_bounds_proof : needs.mc_voxel_in_bounds-goal
+unfolding model.mc_voxel_in_bounds
+mc_voxel_in_bounds_proof ix iy iz nx ny nz _ h =
+    let hxy = and_true_l _ _ h in
+    let hz  = and_true_r _ _ h in
+    let hx  = and_true_l _ _ hxy in
+    let hy  = and_true_r _ _ hxy in
+    (and_true_l _ _ hx,
+     and_true_r _ _ hx,
+     and_true_l _ _ hy,
+     and_true_r _ _ hy,
+     and_true_l _ _ hz,
+     and_true_r _ _ hz)
+
+-- ---- 8. `mc_compton_step16`
+
+pub mc_compton_step16_proof : needs.mc_compton_step16-goal
+unfolding model.mc_compton_step16
+mc_compton_step16_proof e k c (he, hk, hc) =
+    let r0  = mc_compton_energy_proof e.l0  (model.mc_compton_ratio k.l0  c.l0)  (he.0,  mc_compton_ratio_proof k.l0  c.l0  (hk.0,  hc.0)) in
+    let r1  = mc_compton_energy_proof e.l1  (model.mc_compton_ratio k.l1  c.l1)  (he.1,  mc_compton_ratio_proof k.l1  c.l1  (hk.1,  hc.1)) in
+    let r2  = mc_compton_energy_proof e.l2  (model.mc_compton_ratio k.l2  c.l2)  (he.2,  mc_compton_ratio_proof k.l2  c.l2  (hk.2,  hc.2)) in
+    let r3  = mc_compton_energy_proof e.l3  (model.mc_compton_ratio k.l3  c.l3)  (he.3,  mc_compton_ratio_proof k.l3  c.l3  (hk.3,  hc.3)) in
+    let r4  = mc_compton_energy_proof e.l4  (model.mc_compton_ratio k.l4  c.l4)  (he.4,  mc_compton_ratio_proof k.l4  c.l4  (hk.4,  hc.4)) in
+    let r5  = mc_compton_energy_proof e.l5  (model.mc_compton_ratio k.l5  c.l5)  (he.5,  mc_compton_ratio_proof k.l5  c.l5  (hk.5,  hc.5)) in
+    let r6  = mc_compton_energy_proof e.l6  (model.mc_compton_ratio k.l6  c.l6)  (he.6,  mc_compton_ratio_proof k.l6  c.l6  (hk.6,  hc.6)) in
+    let r7  = mc_compton_energy_proof e.l7  (model.mc_compton_ratio k.l7  c.l7)  (he.7,  mc_compton_ratio_proof k.l7  c.l7  (hk.7,  hc.7)) in
+    let r8  = mc_compton_energy_proof e.l8  (model.mc_compton_ratio k.l8  c.l8)  (he.8,  mc_compton_ratio_proof k.l8  c.l8  (hk.8,  hc.8)) in
+    let r9  = mc_compton_energy_proof e.l9  (model.mc_compton_ratio k.l9  c.l9)  (he.9,  mc_compton_ratio_proof k.l9  c.l9  (hk.9,  hc.9)) in
+    let r10 = mc_compton_energy_proof e.l10 (model.mc_compton_ratio k.l10 c.l10) (he.10, mc_compton_ratio_proof k.l10 c.l10 (hk.10, hc.10)) in
+    let r11 = mc_compton_energy_proof e.l11 (model.mc_compton_ratio k.l11 c.l11) (he.11, mc_compton_ratio_proof k.l11 c.l11 (hk.11, hc.11)) in
+    let r12 = mc_compton_energy_proof e.l12 (model.mc_compton_ratio k.l12 c.l12) (he.12, mc_compton_ratio_proof k.l12 c.l12 (hk.12, hc.12)) in
+    let r13 = mc_compton_energy_proof e.l13 (model.mc_compton_ratio k.l13 c.l13) (he.13, mc_compton_ratio_proof k.l13 c.l13 (hk.13, hc.13)) in
+    let r14 = mc_compton_energy_proof e.l14 (model.mc_compton_ratio k.l14 c.l14) (he.14, mc_compton_ratio_proof k.l14 c.l14 (hk.14, hc.14)) in
+    let r15 = mc_compton_energy_proof e.l15 (model.mc_compton_ratio k.l15 c.l15) (he.15, mc_compton_ratio_proof k.l15 c.l15 (hk.15, hc.15)) in
+    ((r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15),
+     (mc_deposit_energy_proof e.l0  _ (he.0,  r0),
+      mc_deposit_energy_proof e.l1  _ (he.1,  r1),
+      mc_deposit_energy_proof e.l2  _ (he.2,  r2),
+      mc_deposit_energy_proof e.l3  _ (he.3,  r3),
+      mc_deposit_energy_proof e.l4  _ (he.4,  r4),
+      mc_deposit_energy_proof e.l5  _ (he.5,  r5),
+      mc_deposit_energy_proof e.l6  _ (he.6,  r6),
+      mc_deposit_energy_proof e.l7  _ (he.7,  r7),
+      mc_deposit_energy_proof e.l8  _ (he.8,  r8),
+      mc_deposit_energy_proof e.l9  _ (he.9,  r9),
+      mc_deposit_energy_proof e.l10 _ (he.10, r10),
+      mc_deposit_energy_proof e.l11 _ (he.11, r11),
+      mc_deposit_energy_proof e.l12 _ (he.12, r12),
+      mc_deposit_energy_proof e.l13 _ (he.13, r13),
+      mc_deposit_energy_proof e.l14 _ (he.14, r14),
+      mc_deposit_energy_proof e.l15 _ (he.15, r15)),
+     refl, refl, refl, refl)
+
+-- ---- Complete proof record
+
+pub verified : needs.AllVerified
+verified = record {
+    mc_woodcock_prob_ok = mc_woodcock_prob_proof;
+    mc_compton_ratio_ok = mc_compton_ratio_proof;
+    mc_compton_energy_ok = mc_compton_energy_proof;
+    mc_deposit_energy_ok = mc_deposit_energy_proof;
+    mc_cos_clamp_ok = mc_cos_clamp_proof;
+    mc_sin2_from_cos_ok = mc_sin2_from_cos_proof;
+    mc_voxel_in_bounds_ok = mc_voxel_in_bounds_proof;
+    mc_compton_step16_ok = mc_compton_step16_proof
+}

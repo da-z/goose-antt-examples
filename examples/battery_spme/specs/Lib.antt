@@ -1,0 +1,55 @@
+-- Domain specifications for Lithium-Ion Single Particle Model with Electrolyte
+-- (SPMe Butler-Volmer kinetics & spherical solid-phase diffusion).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi) × (fl binary32 (val x) ≡ val x)
+
+-- Interior lithium stoichiometry c_s / c_max in [1/64, 63/64].
+abbrev pub ValidStoich : Float → Type 0
+ValidStoich x = InRange (1 // 64) (63 // 64) x
+
+-- Normalized electrolyte concentration c_e / c_e0 in [1/4, 4].
+abbrev pub ValidElec : Float → Type 0
+ValidElec x = InRange (1 // 4) (4 // 1) x
+
+-- Dimensionless Butler-Volmer overpotential u = F*eta / (2*R*T) in [-2, 2].
+abbrev pub ValidEta : Float → Type 0
+ValidEta x = InRange (𝟘 - (2 // 1)) (2 // 1) x
+
+-- Normalized spherical interface conductance area_d in [0, 16].
+abbrev pub ValidCond : Float → Type 0
+ValidCond x = InRange 𝟘 (16 // 1) x
+
+-- Radial diffusive flux in [-32, 32].
+abbrev pub ValidFlux : Float → Type 0
+ValidFlux x = InRange (𝟘 - (32 // 1)) (32 // 1) x
+
+abbrev pub ValidStoich16 : F32x16 → Type 0
+ValidStoich16 v =
+    ValidStoich v.l0 × ValidStoich v.l1 × ValidStoich v.l2 × ValidStoich v.l3
+    × ValidStoich v.l4 × ValidStoich v.l5 × ValidStoich v.l6 × ValidStoich v.l7
+    × ValidStoich v.l8 × ValidStoich v.l9 × ValidStoich v.l10 × ValidStoich v.l11
+    × ValidStoich v.l12 × ValidStoich v.l13 × ValidStoich v.l14 × ValidStoich v.l15
+
+abbrev pub ValidElec16 : F32x16 → Type 0
+ValidElec16 v =
+    ValidElec v.l0 × ValidElec v.l1 × ValidElec v.l2 × ValidElec v.l3
+    × ValidElec v.l4 × ValidElec v.l5 × ValidElec v.l6 × ValidElec v.l7
+    × ValidElec v.l8 × ValidElec v.l9 × ValidElec v.l10 × ValidElec v.l11
+    × ValidElec v.l12 × ValidElec v.l13 × ValidElec v.l14 × ValidElec v.l15
+
+abbrev pub J0Sq16 : F32x16 → Type 0
+J0Sq16 v =
+    InRange (1 // 512) (2 // 1) v.l0 × InRange (1 // 512) (2 // 1) v.l1
+    × InRange (1 // 512) (2 // 1) v.l2 × InRange (1 // 512) (2 // 1) v.l3
+    × InRange (1 // 512) (2 // 1) v.l4 × InRange (1 // 512) (2 // 1) v.l5
+    × InRange (1 // 512) (2 // 1) v.l6 × InRange (1 // 512) (2 // 1) v.l7
+    × InRange (1 // 512) (2 // 1) v.l8 × InRange (1 // 512) (2 // 1) v.l9
+    × InRange (1 // 512) (2 // 1) v.l10 × InRange (1 // 512) (2 // 1) v.l11
+    × InRange (1 // 512) (2 // 1) v.l12 × InRange (1 // 512) (2 // 1) v.l13
+    × InRange (1 // 512) (2 // 1) v.l14 × InRange (1 // 512) (2 // 1) v.l15

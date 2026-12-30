@@ -1,0 +1,14 @@
+{
+  "name": "Rkl2StsSpec",
+  "src": ".",
+  "mounts": {
+    "std": "../../../upstream/rattle/antt/lib",
+    "native": "../../../upstream/rattle/antt/lib/native",
+    "reals": "../../../upstream/rattle/antt/lib/reals",
+    "RattleIntegers": "../../../upstream/rattle/rattle/logic/semantics/integers",
+    "RattleIeee": "../../../upstream/rattle/rattle/logic/semantics/ieee",
+    "RattleFloats": "../../../upstream/rattle/rattle/logic/floats",
+    "GooseLogic": "../../../goose_logic"
+  },
+  "native-extensions": ["nat"]
+}

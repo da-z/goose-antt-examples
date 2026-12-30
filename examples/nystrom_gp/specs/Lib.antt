@@ -1,0 +1,83 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleFloats.Value use val
+from reals.Rational.Rat use neg, 𝟘, 𝟙, ◌//◌, ◌<◌
+
+-- Coordinates in [-4, 4], squared distance accumulator in [0, 1024] -> [0, 2048].
+abbrev pub ValidCoord : Float → Type 0
+ValidCoord x = F32InRange (neg (4 // 1)) (4 // 1) x
+
+abbrev pub ValidDistAcc : Float → Type 0
+ValidDistAcc x = F32InRange 𝟘 (1024 // 1) x
+
+abbrev pub ValidDistOut : Float → Type 0
+ValidDistOut x = F32InRange 𝟘 (2048 // 1) x
+
+-- RBF kernel argument z = gamma * ||x - x'||^2 in [0, 64] -> strictly positive (0, 1].
+abbrev pub ValidRbfArg : Float → Type 0
+ValidRbfArg z = F32InRange 𝟘 (64 // 1) z
+
+abbrev pub ValidKernel : Float → Type 0
+ValidKernel k = (𝟘 < val k) × F32InRange 𝟘 𝟙 k
+
+abbrev pub ValidKernel01 : Float → Type 0
+ValidKernel01 k = F32InRange 𝟘 𝟙 k
+
+-- Gram matrix accumulation (N <= 8192) and ridge regularization (sigma2 >= 1/1024).
+abbrev pub ValidGramAcc : Float → Type 0
+ValidGramAcc a = F32InRange 𝟘 (8192 // 1) a
+
+abbrev pub ValidGramOut : Float → Type 0
+ValidGramOut a = F32InRange 𝟘 (8194 // 1) a
+
+abbrev pub ValidNoise : Float → Type 0
+ValidNoise s = F32InRange (1 // 1024) (16 // 1) s
+
+abbrev pub ValidSpdDiag : Float → Type 0
+ValidSpdDiag d = F32InRange (1 // 1024) (8208 // 1) d
+
+abbrev pub ValidEps : Float → Type 0
+ValidEps e = F32InRange (1 // 1024) 𝟙 e
+
+-- Cholesky off-diagonal factor: a_ij, sum_prod in [-8192, 8192], inv_diag in [0, 32].
+abbrev pub ValidSignedGram : Float → Type 0
+ValidSignedGram x = F32InRange (neg (8192 // 1)) (8192 // 1) x
+
+abbrev pub ValidInvDiag : Float → Type 0
+ValidInvDiag d = F32InRange 𝟘 (32 // 1) d
+
+abbrev pub ValidCholOff : Float → Type 0
+ValidCholOff x = F32InRange (neg (524288 // 1)) (524288 // 1) x
+
+-- Predictive mean accumulation: acc in [-4096, 4096], w in [-256, 256].
+abbrev pub ValidPredAcc : Float → Type 0
+ValidPredAcc a = F32InRange (neg (4096 // 1)) (4096 // 1) a
+
+abbrev pub ValidWeight : Float → Type 0
+ValidWeight w = F32InRange (neg (256 // 1)) (256 // 1) w
+
+abbrev pub ValidPredOut : Float → Type 0
+ValidPredOut a = F32InRange (neg (4352 // 1)) (4352 // 1) a
+
+-- 16-lane AVX-512 SIMD RBF contracts.
+abbrev pub ValidRbfArg16 : F32x16 → Type 0
+ValidRbfArg16 v =
+    ValidRbfArg (v.l0) × ValidRbfArg (v.l1)
+  × ValidRbfArg (v.l2) × ValidRbfArg (v.l3)
+  × ValidRbfArg (v.l4) × ValidRbfArg (v.l5)
+  × ValidRbfArg (v.l6) × ValidRbfArg (v.l7)
+  × ValidRbfArg (v.l8) × ValidRbfArg (v.l9)
+  × ValidRbfArg (v.l10) × ValidRbfArg (v.l11)
+  × ValidRbfArg (v.l12) × ValidRbfArg (v.l13)
+  × ValidRbfArg (v.l14) × ValidRbfArg (v.l15)
+
+abbrev pub ValidKernel16 : F32x16 → Type 0
+ValidKernel16 v =
+    ValidKernel (v.l0) × ValidKernel (v.l1)
+  × ValidKernel (v.l2) × ValidKernel (v.l3)
+  × ValidKernel (v.l4) × ValidKernel (v.l5)
+  × ValidKernel (v.l6) × ValidKernel (v.l7)
+  × ValidKernel (v.l8) × ValidKernel (v.l9)
+  × ValidKernel (v.l10) × ValidKernel (v.l11)
+  × ValidKernel (v.l12) × ValidKernel (v.l13)
+  × ValidKernel (v.l14) × ValidKernel (v.l15)

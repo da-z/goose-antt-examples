@@ -1,0 +1,41 @@
+-- Domain specifications for 3D Cone-Beam CT Feldkamp-Davis-Kress (FDK)
+-- filtered back-projection.
+
+from GooseLogic.Floats use F32x16, Float, IsFinite
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi)
+
+abbrev pub UnitInterval : Float → Type 0
+UnitInterval x = InRange 𝟘 𝟙 x
+
+-- Source-to-object distance D_so in [4, 16] (normalized phantom radius = 1).
+abbrev pub ValidSourceDist : Float → Type 0
+ValidSourceDist x = InRange (4 // 1) (16 // 1) x
+
+-- Voxel coordinate in [-1, 1].
+abbrev pub ValidCoord : Float → Type 0
+ValidCoord x = InRange (𝟘 - 𝟙) 𝟙 x
+
+-- Rotation cos/sin in [-1, 1].
+abbrev pub ValidTrig : Float → Type 0
+ValidTrig x = InRange (𝟘 - 𝟙) 𝟙 x
+
+-- Ramp-filtered projection value in [-64, 64].
+abbrev pub ValidProj : Float → Type 0
+ValidProj x = InRange (𝟘 - (64 // 1)) (64 // 1) x
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidCoord16 : F32x16 → Type 0
+ValidCoord16 v = All16 ValidCoord v
+
+abbrev pub Denom16 : F32x16 → Type 0
+Denom16 v = All16 (InRange 𝟙 (20 // 1)) v

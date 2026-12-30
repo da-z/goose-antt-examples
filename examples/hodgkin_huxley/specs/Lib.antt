@@ -1,0 +1,127 @@
+-- Formal IEEE 754 binary32 specifications for the Hodgkin-Huxley (1952)
+-- conductance-based neuron model with Rush-Larsen exponential-Euler integration.
+-- Zero axioms.
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, neg, nat, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+-- Canonical IEEE 754 binary32 float (`val x` lies on the binary32 rounding grid).
+abbrev pub IsF32 : Float → Type 0
+IsF32 x = IsFinite x × (fl binary32 (val x) ≡ val x)
+
+-- Physiological gating variable invariant: finite binary32 in `[0, 1]`.
+abbrev pub InUnitF32 : Float → Type 0
+InUnitF32 x = IsF32 x × (𝟘 ≤ val x) × (val x ≤ 𝟙)
+
+-- 16-lane SIMD gating variable invariant across an AVX-512 `f32[16]` pack.
+abbrev pub InUnitF32x16 : F32x16 → Type 0
+InUnitF32x16 v =
+    InUnitF32 v.l0 × InUnitF32 v.l1 × InUnitF32 v.l2 × InUnitF32 v.l3
+    × InUnitF32 v.l4 × InUnitF32 v.l5 × InUnitF32 v.l6 × InUnitF32 v.l7
+    × InUnitF32 v.l8 × InUnitF32 v.l9 × InUnitF32 v.l10 × InUnitF32 v.l11
+    × InUnitF32 v.l12 × InUnitF32 v.l13 × InUnitF32 v.l14 × InUnitF32 v.l15
+
+-- Hodgkin-Huxley reversal potential envelope `[E_K, E_Na] = [-77 mV, +50 mV]`.
+abbrev pub E_K : ℚ
+E_K = neg (nat 77)
+
+abbrev pub E_Na : ℚ
+E_Na = nat 50
+
+abbrev pub InHHVolt : Float → Type 0
+InHHVolt x = IsF32 x × (E_K ≤ val x) × (val x ≤ E_Na)
+
+-- 16-lane SIMD membrane voltage invariant across `[E_K, E_Na]`.
+abbrev pub InHHVolt16 : F32x16 → Type 0
+InHHVolt16 v =
+    InHHVolt v.l0 × InHHVolt v.l1 × InHHVolt v.l2 × InHHVolt v.l3
+    × InHHVolt v.l4 × InHHVolt v.l5 × InHHVolt v.l6 × InHHVolt v.l7
+    × InHHVolt v.l8 × InHHVolt v.l9 × InHHVolt v.l10 × InHHVolt v.l11
+    × InHHVolt v.l12 × InHHVolt v.l13 × InHHVolt v.l14 × InHHVolt v.l15
+
+-- Safe `vtrap(x, y, exp_xy)` precondition: `x ∈ [-128, 128]`, `y ∈ [1, 32]`,
+-- and outside the Taylor patch (`|x| >= 1/1024`), `exp_xy` lies on the matching
+-- side of `1` with positive separation from `1` (`>= 2^-16`), matching `exp(x/y)`.
+abbrev pub VtrapPre : Float → Float → Float → Type 0
+VtrapPre x y e =
+    IsFinite x × IsFinite y × IsFinite e
+    × (neg (nat 128) ≤ val x) × (val x ≤ nat 128)
+    × (𝟙 ≤ val y) × (val y ≤ nat 32)
+    × (𝟘 ≤ val e) × (val e ≤ nat 500000)
+    × ((1 // 1024 ≤ val x) → (𝟙 + 1 // 65536 ≤ val e))
+    × ((val x ≤ neg (1 // 1024)) → (val e ≤ 𝟙 - 1 // 65536))
+
+-- Strictly positive finite rate output from `vtrap`.
+abbrev pub PosFiniteRate : Float → Type 0
+PosFiniteRate r = IsFinite r × (1 // 1000000000 ≤ val r)
+
+-- Safe non-negative conductances (`mS/cm^2`) with strictly positive leak `g_L`.
+abbrev pub SafeConductances : Float → Float → Float → Type 0
+SafeConductances g_na g_k g_l =
+    IsF32 g_na × IsF32 g_k × IsF32 g_l
+    × (𝟘 ≤ val g_na) × (val g_na ≤ nat 256)
+    × (𝟘 ≤ val g_k) × (val g_k ≤ nat 256)
+    × (1 // 16 ≤ val g_l) × (val g_l ≤ nat 16)
+
+-- Safe rate pair `(alpha, beta)` for `g_inf = alpha / (alpha + beta)`.
+abbrev pub SafeRates : Float → Float → Type 0
+SafeRates a b =
+    IsF32 a × IsF32 b
+    × (𝟘 ≤ val a) × (val a ≤ nat 128)
+    × (𝟘 ≤ val b) × (val b ≤ nat 128)
+    × (1 // 1024 ≤ val a + val b)
+
+-- Safe strictly positive rate scalar for Montgomery 3-way batch inversion.
+abbrev pub SafePosRate : Float → Type 0
+SafePosRate x = IsF32 x × (1 // 32 ≤ val x) × (val x ≤ nat 32)
+
+-- Finite strictly positive reciprocal output from `hh_batch_inv3`, accurate to
+-- within `2^-20` (`1 / 1048576`) of `1 / x` under exact IEEE 754 binary32 rounding.
+abbrev pub ApproxInv : Float → Float → Type 0
+ApproxInv x r =
+    IsF32 r × (1 // 64 ≤ val r) × (val r ≤ nat 64)
+    × (1048575 // 1048576 ≤ val x * val r) × (val x * val r ≤ 1048577 // 1048576)
+
+-- Safe small non-positive Rush-Larsen decay exponent `x ∈ [-1/4, 0]`.
+abbrev pub SmallDecayArg : Float → Type 0
+SmallDecayArg x = IsF32 x × (neg (1 // 4) ≤ val x) × (val x ≤ 𝟘)
+
+-- Safe injected current `|I_ext| <= 256 uA/cm^2`.
+abbrev pub SafeCurrent : Float → Type 0
+SafeCurrent i = IsF32 i × (neg (nat 256) ≤ val i) × (val i ≤ nat 256)
+
+-- Valid fused Rush-Larsen gate transfer pair `(decay, bias)` with `decay >= 0`, `bias >= 0`,
+-- and `decay + bias <= 1` (ensuring `g * decay + bias ∈ [0, 1]` without clamping).
+abbrev pub ValidFusedGate : Float → Float → Type 0
+ValidFusedGate d b =
+    IsF32 d × IsF32 b × (𝟘 ≤ val d) × (𝟘 ≤ val b) × (val d + val b ≤ 𝟙)
+
+abbrev pub ValidFusedGate16 : F32x16 → F32x16 → Type 0
+ValidFusedGate16 d b =
+    ValidFusedGate d.l0 b.l0 × ValidFusedGate d.l1 b.l1 × ValidFusedGate d.l2 b.l2 × ValidFusedGate d.l3 b.l3
+    × ValidFusedGate d.l4 b.l4 × ValidFusedGate d.l5 b.l5 × ValidFusedGate d.l6 b.l6 × ValidFusedGate d.l7 b.l7
+    × ValidFusedGate d.l8 b.l8 × ValidFusedGate d.l9 b.l9 × ValidFusedGate d.l10 b.l10 × ValidFusedGate d.l11 b.l11
+    × ValidFusedGate d.l12 b.l12 × ValidFusedGate d.l13 b.l13 × ValidFusedGate d.l14 b.l14 × ValidFusedGate d.l15 b.l15
+
+-- Safe total membrane conductance `g_tot = g_Na + g_K + g_L ∈ [1/4, 160] mS/cm^2`
+-- (physical max is `120 + 36 + 0.3 = 156.3`) for 4-pack Montgomery batch inversion `hh_batch_inv4`.
+abbrev pub SafeConductanceTot : Float → Type 0
+SafeConductanceTot x = IsF32 x × (1 // 4 ≤ val x) × (val x ≤ nat 160)
+
+-- Finite positive reciprocal `r ≈ 1 / g_tot` accurate to within `2^-20` under binary32 rounding.
+abbrev pub ApproxInvGt : Float → Float → Type 0
+ApproxInvGt x r =
+    IsF32 r × (1 // 512 ≤ val r) × (val r ≤ nat 8)
+    × (1048575 // 1048576 ≤ val x * val r) × (val x * val r ≤ 1048577 // 1048576)
+
+-- Valid shared-denominator Padé gating triple `(p_d, p_b, inv_q)` guaranteeing
+-- `(g * p_d + p_b) * inv_q ∈ [0, 1]` under exact IEEE 754 binary32 with zero clamping.
+abbrev pub ValidRatGate : Float → Float → Float → Type 0
+ValidRatGate pd pb iq =
+    IsF32 pd × IsF32 pb × IsF32 iq
+    × (𝟘 ≤ val pd) × (val pd ≤ nat 64)
+    × (𝟘 ≤ val pb) × (val pb ≤ nat 64)
+    × (𝟘 ≤ val iq) × (val iq ≤ nat 8)
+    × ((val pd + val pb) * val iq ≤ 65535 // 65536)

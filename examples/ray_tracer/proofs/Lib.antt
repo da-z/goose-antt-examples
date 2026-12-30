@@ -1,0 +1,456 @@
+-- Zero-axiom AnTT proofs for the production Goose ray tracer
+-- (`examples/ray_tracer`: `optics.goose`, `plain.goose`,
+-- `bvh.goose`, `fast.goose`) against unmodified upstream Rattle specs.
+
+from needs use
+    AllVerified, p_fixed-goal, p_point-goal, p_fraction-goal, p_color-goal,
+    p_die-goal, p_develop_tone-goal, p_develop-goal, f_fixed-goal, f_point-goal,
+    box1_join-goal, sat_add_i16-goal, reduce_min16-goal, reduce_max16-goal
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, ℕ
+from GooseLogic.Words use add_i32_wrap, wrap_i16, wrap_i16_bounds
+from GooseLogic.Floats use
+    f64_add, f64_div, f64_mul, f64_of_nat, f64_to_u8_wrap_lt,
+    f32_lt, f32_min, f32_max
+from Rattle.lemmas.specs.Floats use
+    IsFinite, Rounds, add_rounds, div_rounds, int_rounds,
+    huge, limits, lt_false, lt_true, rat-neg, real
+from Rattle.lemmas.specs.Integers use IsI16, fixed_size
+from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, neg, of_≡, to_≡, ◌&◌, ◌≤±◌
+from Rattle.lemmas.specs.Prelude use
+    Float, In, binary32, binary64, rat, whole, ℝ, ℝ_field, ℚ, 𝟘, 𝟙, false, fin, of_int, true,
+    ◌*◌, ◌+◌, ◌/◌, ◌//◌, ◌≡◌, ◌≤◌, ◌≺◌, ≤_antisymm, ≤_of_not-≤, ≤_refl, ≤_trans, ≤_of_≡,
+    ap, refl, subst, sym, ◌∙◌, whole-suc, whole-add, whole_mono, whole_nonneg
+use Rattle.optics.specs.Space as Space
+from types use Ball, Color, Point, Scene, Shape
+from std.Bool use Bool, cond
+from std.List use List
+from Rattle.optics.specs.Throws use Pattern
+from Rattle.optics.specs.May use May
+from Rattle.optics.specs.Solids use Ray
+from Rattle.optics.specs.Space use Vec
+from Rattle.optics.specs.Picture use picture
+from Rattle.equation.specs.Limit use SpecConverges
+from Rattle.theorems.specs use HitIsFirst, Quadratic
+from RattleFloats.Proofs.FloatOps use add_val
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono, rat_pos, rat_reflects
+from RattleFloats.Proofs.Rounding use fl-neg, fl_mono, fl_of_steps
+from RattleFloats.Proofs.Whole use int, of_int_exact
+from RattleFloats.Proofs.Exact use //_same
+from RattleFloats.Proofs.Fractions use //_pos
+from RattleFloats.Support.Numbers use pow-lt, pow_pos
+from RattleFloats.Value use HasVal, fl, largest, step, val
+from RattleIntegers.Integer use ℤ, ltb_ℤ, magnitude, negsuc, pos
+from reals.Rational.Rat use ℚ, neg as qneg, ◌≤◌ as Qle, ◌*◌ as Qmul, ◌+◌ as Qadd, nat
+from reals.Rational.RatLaws use mul_comm, mul-one, ℚ_algebra
+from RattleIeee.Arithmetic use add, div
+use model
+
+-- ---- Exactness helpers for binary64 and binary32
+
+step1059 : step binary64 1059 ≡ 1 // 32768
+step1059 = //_same (2 Nat.^ 1059) (2 Nat.^ 1074) 1 32768 (pow_pos 1074) omega (omega only)
+
+step1073 : step binary64 1073 ≡ 1 // 2
+step1073 = //_same (2 Nat.^ 1073) (2 Nat.^ 1074) 1 2 (pow_pos 1074) omega (omega only)
+
+step1057 : step binary64 1057 ≡ 1 // 131072
+step1057 = //_same (2 Nat.^ 1057) (2 Nat.^ 1074) 1 131072 (pow_pos 1074) omega (omega only)
+
+step1069 : step binary64 1069 ≡ 1 // 32
+step1069 = //_same (2 Nat.^ 1069) (2 Nat.^ 1074) 1 32 (pow_pos 1074) omega (omega only)
+
+wholeKK : (n : ℕ)
+    → whole {R = ℝ} (suc (Nat.◌+◌ n n))
+      ≡ whole {R = ℝ} n + whole {R = ℝ} n + 𝟙
+wholeKK n = whole-suc (Nat.◌+◌ n n) ∙ ap (λ z. z + 𝟙) (whole-add n n)
+
+same_rational : {p q : ℚ} → In (rat {R = ℝ} p) (rat p) (rat q) → p ≡ q
+same_rational h = ℚ_algebra.≤_antisymm _ _ (rat_reflects _ _ h.0) (rat_reflects _ _ h.1)
+
+unmoved64 : (k : ℤ) (j : ℕ)
+    → magnitude k Nat.< 2 Nat.^ 53
+    → fl binary64 (Qmul (int k) (step binary64 j)) ≡ Qmul (int k) (step binary64 j)
+unmoved64 (pos k) j few = fl_of_steps binary64 k j few
+unmoved64 (negsuc k) j few =
+    let flipped :
+        Qmul (int (negsuc k)) (step binary64 j)
+        ≡ qneg (Qmul (nat (suc k)) (step binary64 j)) =
+      same_rational (simp (rat-mul, rat-neg) unfold follows in linear tt (reify atom)) in
+    rw (flipped, fl-neg, fl_of_steps binary64 (suc k) j few)
+
+kept64 : {a : Float} {y : ℝ}
+    → Rounds binary64 a y
+    → (k : ℤ) (j : ℕ) → magnitude k Nat.< 2 Nat.^ 53
+    → In y y (rat (int k) * rat (step binary64 j)) × (y ≤± rat (largest binary64))
+    → IsFinite a × In y y (real a)
+kept64 rounds k j few h =
+    let (steps, fits) = rw (← rat-mul, ← rat-neg, ← rounds.2) at h in
+    let (finite, value) = rounds.1 (rat_reflects _ _ fits.0, rat_reflects _ _ fits.1) in
+    (finite, rw (value, same_rational steps, unmoved64 k j few, ← rounds.2) steps)
+
+unmoved32 : (k : ℤ) (j : ℕ)
+    → magnitude k Nat.< 2 Nat.^ 24
+    → fl binary32 (Qmul (int k) (step binary32 j)) ≡ Qmul (int k) (step binary32 j)
+unmoved32 (pos k) j few = fl_of_steps binary32 k j few
+unmoved32 (negsuc k) j few =
+    let flipped :
+        Qmul (int (negsuc k)) (step binary32 j)
+        ≡ qneg (Qmul (nat (suc k)) (step binary32 j)) =
+      same_rational (simp (rat-mul, rat-neg) unfold follows in linear tt (reify atom)) in
+    rw (flipped, fl-neg, fl_of_steps binary32 (suc k) j few)
+
+kept32 : {a : Float} {y : ℝ}
+    → Rounds binary32 a y
+    → (k : ℤ) (j : ℕ) → magnitude k Nat.< 2 Nat.^ 24
+    → In y y (rat (int k) * rat (step binary32 j)) × (y ≤± rat (largest binary32))
+    → IsFinite a × In y y (real a)
+kept32 rounds k j few h =
+    let (steps, fits) = rw (← rat-mul, ← rat-neg, ← rounds.2) at h in
+    let (finite, value) = rounds.1 (rat_reflects _ _ fits.0, rat_reflects _ _ fits.1) in
+    (finite, rw (value, same_rational steps, unmoved32 k j few, ← rounds.2) steps)
+
+isI16-mag53 : (n : ℤ) → IsI16 n → magnitude n Nat.< 2 Nat.^ 53
+isI16-mag53 (pos m) h = omega only h.1.by_parts
+isI16-mag53 (negsuc m) h = omega only h.0.by_parts
+
+-- ---- `plain.goose` (binary64) proofs
+
+p_fixed_ok : p_fixed-goal
+unfolding model.p_fixed follows val
+p_fixed_ok n h =
+    let few : magnitude n Nat.< 2 Nat.^ 53 = isI16-mag53 n h in
+    let (A_good, A_val) = of_int_exact n (omega only few) in
+    let (B_good, B_val) = of_int_exact (pos 32768) omega in
+    let realA : real (of_int binary64 n) ≡ rat (int n) = ap rat A_val in
+    let realB : real (fin false 1 (pos 15)) ≡ rat (nat 32768) = ap rat B_val in
+    let nonzero : ¬ (real (fin false 1 (pos 15)) ≡ 𝟘) =
+        λ is. linear (of_≡ realB & of_≡ is) (reify atom) in
+    let (k, inverse, rounds) =
+        div_rounds binary64 (of_int binary64 n) (fin false 1 (pos 15)) A_good.0 B_good.0 nonzero in
+    let size : Space.fixed n ≤± 𝟙 = fixed_size n h in
+    let facts =
+        size & of_≡ realA & of_≡ realB & of_≡ inverse
+        & multiple (real (of_int binary64 n)) (of_≡ inverse)
+        & of_≡ (ap rat step1059) in
+    let it = kept64 rounds n 1059 few (linear facts (reify atom)) in
+    let final : In (Space.fixed n) (Space.fixed n) (real (div binary64 (of_int binary64 n) (fin false 1 (pos 15)))) =
+        linear (facts & it.1) (reify atom) in
+    (it.0, ≤_antisymm _ _ final.1 final.0)
+
+p_point_ok : p_point-goal
+unfolding model.p_point
+p_point_ok p h =
+    let a = p_fixed_ok p.x h.0 in
+    let b = p_fixed_ok p.y h.1 in
+    let c = p_fixed_ok p.z h.2 in
+    (a.0, b.0, c.0, a.1, b.1, c.1)
+
+p_fraction_ok : p_fraction-goal
+unfolding model.p_fraction follows val
+p_fraction_ok byte h =
+    let (A_good, A_val) = of_int_exact (pos byte) omega in
+    let (B_good, B_val) = of_int_exact (pos 255) omega in
+    let realA : real (of_int binary64 (pos byte)) ≡ whole byte = ap rat A_val in
+    let realB : real (fin false 255 (pos 0)) ≡ whole 255 = ap rat B_val in
+    let nonzero : ¬ (real (fin false 255 (pos 0)) ≡ 𝟘) =
+        λ is. linear (of_≡ realB & of_≡ is) (reify atom) in
+    let (k, inverse, rounds) =
+        div_rounds binary64 (of_int binary64 (pos byte)) (fin false 255 (pos 0))
+          A_good.0 B_good.0 nonzero in
+    let facts =
+        of_≡ realA & of_≡ realB & of_≡ inverse
+        & multiple (real (of_int binary64 (pos byte))) (of_≡ inverse) in
+    let eqv : In (whole byte / 255) (whole byte / 255) (real (of_int binary64 (pos byte)) * k) =
+        linear facts (reify atom) in
+    let bridge : real (of_int binary64 (pos byte)) * k ≡ whole byte / 255 =
+        ≤_antisymm _ _ eqv.1 eqv.0 in
+    (rounds.0, rounds.1, rounds.2 ∙ bridge)
+
+p_color_ok : p_color-goal
+unfolding model.p_color
+p_color_ok c h = (p_fraction_ok c.red h.0, p_fraction_ok c.green h.1, p_fraction_ok c.blue h.2)
+
+p_die_ok : p_die-goal
+unfolding model.p_die follows val
+p_die_ok face h =
+    let kk : ℕ = suc (Nat.◌+◌ face face) in
+    let kz : ℤ = pos kk in
+    let A : Float = of_int binary64 (pos face) in
+    let C : Float = fin false 1 (negsuc 0) in
+    let B : Float = fin false 1 (pos 16) in
+    let S : Float = add binary64 A C in
+    let D : Float = div binary64 S B in
+    let (A_good, A_val) = of_int_exact (pos face) omega in
+    let realA : real A ≡ whole face = ap rat A_val in
+    let realC : real C ≡ 𝟙 / 2 = to_≡ (linear tt (reify atom)) in
+    let (B_good, B_val) = of_int_exact (pos 65536) omega in
+    let realB : real B ≡ whole 65536 = ap rat B_val in
+    let fewK : magnitude kz Nat.< 2 Nat.^ 53 = omega only h in
+    let faceBound : whole face ≤ whole 65535 = whole_mono ℝ face 65535 (omega only h) in
+    let faceNonneg : 𝟘 ≤ whole face = whole_nonneg ℝ face in
+    let roundsS = add_rounds binary64 A C A_good.0 tt in
+    let factsS =
+        of_≡ realA & of_≡ realC & of_≡ (wholeKK face) & of_≡ (ap rat step1073)
+        & faceBound & faceNonneg in
+    let itS = kept64 roundsS kz 1073 fewK (linear factsS (reify atom)) in
+    let boundsS : In (whole face + 𝟙 / 2) (whole face + 𝟙 / 2) (real S) =
+        linear (factsS & itS.1) (reify atom) in
+    let realS : real S ≡ whole face + 𝟙 / 2 = ≤_antisymm _ _ boundsS.1 boundsS.0 in
+    let nonzeroB : ¬ (real B ≡ 𝟘) = λ is. linear (of_≡ realB & of_≡ is) (reify atom) in
+    let (kD, inverseD, roundsD) = div_rounds binary64 S B itS.0 B_good.0 nonzeroB in
+    let factsD =
+        of_≡ realS & of_≡ realB & of_≡ inverseD & multiple (real S) (of_≡ inverseD)
+        & of_≡ (wholeKK face) & of_≡ (ap rat step1057) & faceBound & faceNonneg in
+    let itD = kept64 roundsD kz 1057 fewK (linear factsD (reify atom)) in
+    let boundsD : In ((whole face + 𝟙 / 2) / 65536) ((whole face + 𝟙 / 2) / 65536) (real D) =
+        linear (factsD & itD.1) (reify atom) in
+    (itD.0, ≤_antisymm _ _ boundsD.1 boundsD.0)
+
+fl_step1069 : fl binary64 (step binary64 1069) ≡ step binary64 1069
+fl_step1069 =
+    let rule : Qmul (nat 1) (step binary64 1069) ≡ step binary64 1069 =
+        mul_comm (nat 1) (step binary64 1069) ∙ mul-one (step binary64 1069) in
+    subst (λ x. fl binary64 x ≡ x) rule
+        (fl_of_steps binary64 1 1069 (pow-lt {i = 0} {j = 53} omega))
+
+fl_one32 : fl binary64 (1 // 32) ≡ 1 // 32
+fl_one32 = subst (λ x. fl binary64 x ≡ x) step1069 fl_step1069
+
+p_develop_tone_ok : p_develop_tone-goal
+unfolding model.p_develop_tone follows val
+p_develop_tone_ok light h =
+    let light_fin : IsFinite light = h.0 in
+    let light_nonneg : 𝟘 ≤ real light = h.1 in
+    let light_le : real light ≤ huge = h.2 in
+    let const : Float = fin false 1 (negsuc 4) in
+    let real_const : real const ≡ 𝟙 / 32 = to_≡ (linear tt (reify atom)) in
+    let denom : Float = f64_add light const in
+    let huge_ge_one : 𝟙 ≤ huge = whole_mono ℝ 1 (2 Nat.^ 120) (pow_pos 120) in
+    let largest_nonneg : 𝟘 {R = ℝ} ≤ rat {R = ℝ} (largest binary64) =
+        linear ((limits binary64).1 & huge_ge_one) (reify atom) in
+    let sum_bound_real : real light + real const ≤ rat {R = ℝ} (largest binary64) =
+        linear (light_le & of_≡ real_const & (limits binary64).1 & huge_ge_one) (reify atom) in
+    let sum_bound_rat : rat {R = ℝ} (Qadd (val light) (val const)) ≤ rat {R = ℝ} (largest binary64) =
+        rw (rat-add (val light) (val const)) sum_bound_real in
+    let upper = rat_reflects _ _ sum_bound_rat in
+    let sum_nonneg_real : 𝟘 {R = ℝ} ≤ rat {R = ℝ} (Qadd (val light) (val const)) =
+        linear (light_nonneg & of_≡ real_const & of_≡ (rat-add (val light) (val const))) (reify atom) in
+    let lower_real : neg (rat {R = ℝ} (largest binary64)) ≤ rat {R = ℝ} (Qadd (val light) (val const)) =
+        linear (largest_nonneg & sum_nonneg_real) (reify atom) in
+    let lower_qrat : rat {R = ℝ} (qneg (largest binary64)) ≤ rat {R = ℝ} (Qadd (val light) (val const)) =
+        rw (rat-neg (largest binary64)) lower_real in
+    let lower = rat_reflects _ _ lower_qrat in
+    let denom_has : HasVal denom (fl binary64 (Qadd (val light) (val const))) =
+        add_val binary64 light const light_fin tt (lower, upper) in
+    let rat_one32 : rat {R = ℝ} (1 // 32) ≡ 𝟙 / 32 = to_≡ (linear tt (reify atom)) in
+    let sum_ge_one32_real : rat {R = ℝ} (1 // 32) ≤ rat {R = ℝ} (Qadd (val light) (val const)) =
+        linear (light_nonneg & of_≡ real_const & of_≡ rat_one32 & of_≡ (rat-add (val light) (val const))) (reify atom) in
+    let sum_ge_one32 = rat_reflects _ _ sum_ge_one32_real in
+    let fl_lower = fl_mono binary64 (1 // 32) (Qadd (val light) (val const)) sum_ge_one32 in
+    let val_at_least : Qle (1 // 32) (val denom) =
+        subst (λ x. Qle x (val denom)) fl_one32
+            (subst (λ x. Qle (fl binary64 (1 // 32)) x) (sym denom_has.1) fl_lower) in
+    let real_at_least : rat {R = ℝ} (1 // 32) ≤ real denom = rat_mono _ _ val_at_least in
+    let positive_one32 : 𝟘 ≺ rat {R = ℝ} (1 // 32) = rat_pos (1 // 32) (//_pos 1 32 omega omega) in
+    let denom_positive : 𝟘 ≺ real denom = λ bad. positive_one32 (≤_trans _ _ _ real_at_least bad) in
+    let rounds_denom : Rounds binary64 denom (real light + 𝟙 / 32) =
+        let base = add_rounds binary64 light const light_fin tt in
+        (base.0, base.1, base.2 ∙ ap (λ z. real light + z) real_const) in
+    let nonzero_denom : ¬ (real denom ≡ 𝟘) = λ is_zero. denom_positive (≤_of_≡ (real denom) 𝟘 is_zero) in
+    let (k, inverse, rounds_result) = div_rounds binary64 light denom light_fin denom_has.0 nonzero_denom in
+    (denom_has.0, denom_positive, rounds_denom, (k, inverse, rounds_result))
+
+p_develop_ok : p_develop-goal
+unfolding model.p_develop model.p_develop_tone
+p_develop_ok light =
+    (λ eq. rw eq,
+        f64_to_u8_wrap_lt
+            (f64_add (f64_mul (f64_of_nat 255) (model.p_develop_tone light))
+                (f64_div (f64_of_nat 1) (f64_of_nat 2))))
+
+-- ---- `bvh.goose` (binary32, AABB union, saturating i16) proofs
+
+f_fixed_ok : f_fixed-goal
+unfolding model.f_fixed follows val
+f_fixed_ok n fits =
+    let num = of_int binary32 n in
+    let den = fin false 1 (pos 15) in
+    let size = fixed_size n fits in
+    let few : magnitude n Nat.< 2 Nat.^ 24 = grind in
+    let (num_fin, num_in) = kept32 (int_rounds binary32 n) n 149 few (linear size (reify atom)) in
+    let num_same : real num ≡ rat (int n) = ap rat (sym (same_rational num_in)) in
+    let (k, inverse, rounds) =
+        div_rounds binary32 num den num_fin tt λ is. linear (of_≡ is) (reify atom) in
+    let facts = size & of_≡ num_same & multiple (real num) (of_≡ inverse) in
+    let (z_fin, z_in) = kept32 rounds n 134 few (linear facts (reify atom)) in
+    let low : Space.fixed n ≤ real (div binary32 num den) = linear (facts & z_in.0 & z_in.1) (reify atom) in
+    let high : real (div binary32 num den) ≤ Space.fixed n = linear (facts & z_in.0 & z_in.1) (reify atom) in
+    let z_same : real (div binary32 num den) ≡ Space.fixed n = ≤_antisymm _ _ high low in
+    let q : ℚ = Qmul (int n) (step binary32 134) in
+    let q_is_fixed : rat q ≡ Space.fixed n = rat-mul (int n) (step binary32 134) ∙ to_≡ (linear tt (reify atom)) in
+    let z_rat_q : rat (val (div binary32 num den)) ≡ rat q = z_same ∙ sym q_is_fixed in
+    let z_is_q : val (div binary32 num den) ≡ q =
+        same_rational (≤_of_≡ _ _ z_rat_q, ≤_of_≡ _ _ (sym z_rat_q)) in
+    let rounds_out : Rounds binary32 (div binary32 num den) (Space.fixed n) =
+        (q, λ _. (z_fin, z_is_q ∙ sym (unmoved32 n 134 few)), q_is_fixed) in
+    (rounds_out, z_same)
+
+f_point_ok : f_point-goal
+unfolding model.f_point
+f_point_ok p h = ((f_fixed_ok p.x h.0).0, (f_fixed_ok p.y h.1).0, (f_fixed_ok p.z h.2).0)
+
+f32_min_ok :
+    (x y : Float) → IsFinite x → IsFinite y →
+    IsFinite (f32_min x y) × (real (f32_min x y) ≤ real x) × (real (f32_min x y) ≤ real y)
+f32_min_ok x y xf yf = go (f32_lt y x) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt y x →
+        IsFinite (f32_min x y) × (real (f32_min x y) ≤ real x) × (real (f32_min x y) ≤ real y)
+    go true e =
+        rw (sym e) (yf, ≤_of_not-≤ (real x) (real y) (lt_true y x yf xf (sym e)), ≤_refl (real y))
+    go false e =
+        rw (sym e) (xf, ≤_refl (real x), lt_false y x yf xf (sym e))
+
+f32_max_ok :
+    (x y : Float) → IsFinite x → IsFinite y →
+    IsFinite (f32_max x y) × (real x ≤ real (f32_max x y)) × (real y ≤ real (f32_max x y))
+f32_max_ok x y xf yf = go (f32_lt x y) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt x y →
+        IsFinite (f32_max x y) × (real x ≤ real (f32_max x y)) × (real y ≤ real (f32_max x y))
+    go true e =
+        rw (sym e) (yf, ≤_of_not-≤ (real y) (real x) (lt_true x y xf yf (sym e)), ≤_refl (real y))
+    go false e =
+        rw (sym e) (xf, ≤_refl (real x), lt_false x y xf yf (sym e))
+
+box1_join_ok : box1_join-goal
+unfolding model.box1_join
+box1_join_ok a b h =
+    let lx = f32_min_ok a.lx b.lx h.0 h.6 in
+    let ly = f32_min_ok a.ly b.ly h.1 h.7 in
+    let lz = f32_min_ok a.lz b.lz h.2 h.8 in
+    let hx = f32_max_ok a.hx b.hx h.3 h.9 in
+    let hy = f32_max_ok a.hy b.hy h.4 h.10 in
+    let hz = f32_max_ok a.hz b.hz h.5 h.11 in
+    (lx.1, lx.2, hx.1, hx.2, ly.1, ly.2, hy.1, hy.2, lz.1, lz.2, hz.1, hz.2)
+
+clamp_i16_ok : (s : ℤ) →
+    IsI16 (cond (ltb_ℤ (pos 32767) s) (pos 32767) (cond (ltb_ℤ s (negsuc 32767)) (negsuc 32767) (wrap_i16 s)))
+clamp_i16_ok s = go1 (ltb_ℤ (pos 32767) s) refl
+  where
+    go2 : (b2 : Bool) → b2 ≡ ltb_ℤ s (negsuc 32767) →
+        IsI16 (cond b2 (negsuc 32767) (wrap_i16 s))
+    go2 true _ = (record { by_parts = omega }, record { by_parts = omega })
+    go2 false _ = wrap_i16_bounds s
+    go1 : (b1 : Bool) → b1 ≡ ltb_ℤ (pos 32767) s →
+        IsI16 (cond b1 (pos 32767) (cond (ltb_ℤ s (negsuc 32767)) (negsuc 32767) (wrap_i16 s)))
+    go1 true _ = (record { by_parts = omega }, record { by_parts = omega })
+    go1 false _ = go2 (ltb_ℤ s (negsuc 32767)) refl
+
+sat_add_i16_ok : sat_add_i16-goal
+unfolding model.sat_add_i16
+sat_add_i16_ok a b = clamp_i16_ok (add_i32_wrap a b)
+
+-- ---- `fast.goose` (16-lane beam-hull tree reductions) proofs
+
+min4_ok :
+    (a b c d : Float) → IsFinite a → IsFinite b → IsFinite c → IsFinite d →
+    let m = f32_min (f32_min a b) (f32_min c d) in
+    IsFinite m × (real m ≤ real a) × (real m ≤ real b) × (real m ≤ real c) × (real m ≤ real d)
+min4_ok a b c d fa fb fc fd =
+    let ab = f32_min_ok a b fa fb in
+    let cd = f32_min_ok c d fc fd in
+    let m = f32_min_ok (f32_min a b) (f32_min c d) ab.0 cd.0 in
+    (m.0,
+     ≤_trans _ _ _ m.1 ab.1,
+     ≤_trans _ _ _ m.1 ab.2,
+     ≤_trans _ _ _ m.2 cd.1,
+     ≤_trans _ _ _ m.2 cd.2)
+
+max4_ok :
+    (a b c d : Float) → IsFinite a → IsFinite b → IsFinite c → IsFinite d →
+    let m = f32_max (f32_max a b) (f32_max c d) in
+    IsFinite m × (real a ≤ real m) × (real b ≤ real m) × (real c ≤ real m) × (real d ≤ real m)
+max4_ok a b c d fa fb fc fd =
+    let ab = f32_max_ok a b fa fb in
+    let cd = f32_max_ok c d fc fd in
+    let m = f32_max_ok (f32_max a b) (f32_max c d) ab.0 cd.0 in
+    (m.0,
+     ≤_trans _ _ _ ab.1 m.1,
+     ≤_trans _ _ _ ab.2 m.1,
+     ≤_trans _ _ _ cd.1 m.2,
+     ≤_trans _ _ _ cd.2 m.2)
+
+reduce_min16_ok : reduce_min16-goal
+unfolding model.reduce_min16
+reduce_min16_ok a h =
+    let q0 = min4_ok a.l0 a.l1 a.l2 a.l3 h.0 h.1 h.2 h.3 in
+    let q1 = min4_ok a.l4 a.l5 a.l6 a.l7 h.4 h.5 h.6 h.7 in
+    let q2 = min4_ok a.l8 a.l9 a.l10 a.l11 h.8 h.9 h.10 h.11 in
+    let q3 = min4_ok a.l12 a.l13 a.l14 a.l15 h.12 h.13 h.14 h.15 in
+    let m0 = f32_min (f32_min a.l0 a.l1) (f32_min a.l2 a.l3) in
+    let m1 = f32_min (f32_min a.l4 a.l5) (f32_min a.l6 a.l7) in
+    let m2 = f32_min (f32_min a.l8 a.l9) (f32_min a.l10 a.l11) in
+    let m3 = f32_min (f32_min a.l12 a.l13) (f32_min a.l14 a.l15) in
+    let top = min4_ok m0 m1 m2 m3 q0.0 q1.0 q2.0 q3.0 in
+    (top.0,
+     ≤_trans _ _ _ top.1 q0.1, ≤_trans _ _ _ top.1 q0.2, ≤_trans _ _ _ top.1 q0.3, ≤_trans _ _ _ top.1 q0.4,
+     ≤_trans _ _ _ top.2 q1.1, ≤_trans _ _ _ top.2 q1.2, ≤_trans _ _ _ top.2 q1.3, ≤_trans _ _ _ top.2 q1.4,
+     ≤_trans _ _ _ top.3 q2.1, ≤_trans _ _ _ top.3 q2.2, ≤_trans _ _ _ top.3 q2.3, ≤_trans _ _ _ top.3 q2.4,
+     ≤_trans _ _ _ top.4 q3.1, ≤_trans _ _ _ top.4 q3.2, ≤_trans _ _ _ top.4 q3.3, ≤_trans _ _ _ top.4 q3.4)
+
+reduce_max16_ok : reduce_max16-goal
+unfolding model.reduce_max16
+reduce_max16_ok a h =
+    let q0 = max4_ok a.l0 a.l1 a.l2 a.l3 h.0 h.1 h.2 h.3 in
+    let q1 = max4_ok a.l4 a.l5 a.l6 a.l7 h.4 h.5 h.6 h.7 in
+    let q2 = max4_ok a.l8 a.l9 a.l10 a.l11 h.8 h.9 h.10 h.11 in
+    let q3 = max4_ok a.l12 a.l13 a.l14 a.l15 h.12 h.13 h.14 h.15 in
+    let m0 = f32_max (f32_max a.l0 a.l1) (f32_max a.l2 a.l3) in
+    let m1 = f32_max (f32_max a.l4 a.l5) (f32_max a.l6 a.l7) in
+    let m2 = f32_max (f32_max a.l8 a.l9) (f32_max a.l10 a.l11) in
+    let m3 = f32_max (f32_max a.l12 a.l13) (f32_max a.l14 a.l15) in
+    let top = max4_ok m0 m1 m2 m3 q0.0 q1.0 q2.0 q3.0 in
+    (top.0,
+     ≤_trans _ _ _ q0.1 top.1, ≤_trans _ _ _ q0.2 top.1, ≤_trans _ _ _ q0.3 top.1, ≤_trans _ _ _ q0.4 top.1,
+     ≤_trans _ _ _ q1.1 top.2, ≤_trans _ _ _ q1.2 top.2, ≤_trans _ _ _ q1.3 top.2, ≤_trans _ _ _ q1.4 top.2,
+     ≤_trans _ _ _ q2.1 top.3, ≤_trans _ _ _ q2.2 top.3, ≤_trans _ _ _ q2.3 top.3, ≤_trans _ _ _ q2.4 top.3,
+     ≤_trans _ _ _ q3.1 top.4, ≤_trans _ _ _ q3.2 top.4, ≤_trans _ _ _ q3.3 top.4, ≤_trans _ _ _ q3.4 top.4)
+
+-- ---- Unmodified upstream Rattle specification type-check witnesses
+
+pub scene-color-witness : Scene → Color
+scene-color-witness scene = scene.sky
+
+pub ball-shape-witness : Point → ℤ → Shape
+ball-shape-witness = Ball
+
+pub picture-witness : (tolerance : ℝ) → Pattern → Scene → May (List Color)
+picture-witness = picture
+
+pub convergence-witness : Type 2
+convergence-witness = SpecConverges
+
+pub hit-is-first-witness : Type 1
+hit-is-first-witness = HitIsFirst
+
+pub quadratic-witness : Ray → Vec → ℝ → ℝ → Vec → Vec → Type 1
+quadratic-witness = Quadratic
+
+pub verified : AllVerified
+verified = record {
+  p_fixed_ok = p_fixed_ok;
+  p_point_ok = p_point_ok;
+  p_fraction_ok = p_fraction_ok;
+  p_color_ok = p_color_ok;
+  p_die_ok = p_die_ok;
+  p_develop_tone_ok = p_develop_tone_ok;
+  p_develop_ok = p_develop_ok;
+  f_fixed_ok = f_fixed_ok;
+  f_point_ok = f_point_ok;
+  box1_join_ok = box1_join_ok;
+  sat_add_i16_ok = sat_add_i16_ok;
+  reduce_min16_ok = reduce_min16_ok;
+  reduce_max16_ok = reduce_max16_ok;
+}

@@ -1,0 +1,52 @@
+-- Domain specifications for 3D Monodomain Cardiac Electrophysiology
+-- (Aliev-Panfilov 1996 myocardial action-potential propagation).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi) × (fl binary32 (val x) ≡ val x)
+
+-- Normalized transmembrane potential u in [0, 1].
+abbrev pub UnitU : Float → Type 0
+UnitU x = InRange 𝟘 𝟙 x
+
+-- Slow recovery gate v in [0, 4].
+abbrev pub ValidGate : Float → Type 0
+ValidGate x = InRange 𝟘 (4 // 1) x
+
+-- Excitability parameter k in [0, 16].
+abbrev pub ValidK : Float → Type 0
+ValidK x = InRange 𝟘 (16 // 1) x
+
+-- Threshold parameter a in [0, 1/2].
+abbrev pub ValidA : Float → Type 0
+ValidA x = InRange 𝟘 (1 // 2) x
+
+-- Anisotropic myocardial diffusion conductance d_ij in [0, 4].
+abbrev pub ValidCond : Float → Type 0
+ValidCond x = InRange 𝟘 (4 // 1) x
+
+-- Reaction or Laplacian current in [-64, 64].
+abbrev pub ValidCurr : Float → Type 0
+ValidCurr x = InRange (𝟘 - (64 // 1)) (64 // 1) x
+
+-- Explicit timestep dt in [0, 1/8].
+abbrev pub ValidDt : Float → Type 0
+ValidDt x = InRange 𝟘 (1 // 8) x
+
+abbrev pub UnitU16 : F32x16 → Type 0
+UnitU16 v =
+    UnitU v.l0 × UnitU v.l1 × UnitU v.l2 × UnitU v.l3
+    × UnitU v.l4 × UnitU v.l5 × UnitU v.l6 × UnitU v.l7
+    × UnitU v.l8 × UnitU v.l9 × UnitU v.l10 × UnitU v.l11
+    × UnitU v.l12 × UnitU v.l13 × UnitU v.l14 × UnitU v.l15
+
+abbrev pub ValidCurr16 : F32x16 → Type 0
+ValidCurr16 v =
+    ValidCurr v.l0 × ValidCurr v.l1 × ValidCurr v.l2 × ValidCurr v.l3
+    × ValidCurr v.l4 × ValidCurr v.l5 × ValidCurr v.l6 × ValidCurr v.l7
+    × ValidCurr v.l8 × ValidCurr v.l9 × ValidCurr v.l10 × ValidCurr v.l11
+    × ValidCurr v.l12 × ValidCurr v.l13 × ValidCurr v.l14 × ValidCurr v.l15

@@ -1,0 +1,63 @@
+{
+  "name": "cryo_em",
+  "entry": "main.goose",
+  "sources": ["cryo_core.goose", "main.goose"],
+  "check-non-vacuity": true,
+  "spec-mounts": { "CryoEmSpec": "specs" },
+  "spec-imports": [
+    "from CryoEmSpec use InRange, UnitF32, ValidCtf, ValidInvSnr, ValidWiener, AllValidCtf16, AllValidWiener16, AllWienerEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, neg",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_ctf_phase",
+      "requires-antt": "UnitF32 s2 × InRange (neg (16 // 1)) (16 // 1) c_def × InRange 𝟘 (16 // 1) c_cs",
+      "ensures-antt": "InRange (neg (32 // 1)) (32 // 1) result × ((val s2 ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_ctf_amp",
+      "requires-antt": "InRange (neg 𝟙) 𝟙 sin_chi × InRange (neg 𝟙) 𝟙 cos_chi × UnitF32 w_amp",
+      "ensures-antt": "ValidCtf result"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_envelope",
+      "requires-antt": "InRange 𝟘 (16 // 1) b_val × UnitF32 s2",
+      "ensures-antt": "UnitF32 result × ((val s2 ≡ 𝟘) → (val result ≡ 𝟙))"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_wiener_filter",
+      "requires-antt": "ValidCtf ctf × ValidInvSnr inv_snr",
+      "ensures-antt": "ValidWiener result × ((val ctf ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_sq_diff",
+      "requires-antt": "InRange (neg (4 // 1)) (4 // 1) obs × InRange (neg (4 // 1)) (4 // 1) pred × ValidCtf ctf",
+      "ensures-antt": "InRange 𝟘 (256 // 1) result × ((val ctf ≡ 𝟘) → (val obs ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_log_weight",
+      "requires-antt": "InRange 𝟘 (256 // 1) sq_diff × InRange 𝟘 (4 // 1) inv_2sig2",
+      "ensures-antt": "InRange (neg (1024 // 1)) 𝟘 result × ((val sq_diff ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_fsc_term",
+      "requires-antt": "InRange (neg (64 // 1)) (64 // 1) num × InRange (1 // 64) (64 // 1) denom",
+      "ensures-antt": "InRange (neg (4096 // 1)) (4096 // 1) result × ((val num ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "cryo_core.goose",
+      "func": "cryo_wiener_filter16",
+      "requires-antt": "AllValidCtf16 ctf × ValidInvSnr inv_snr",
+      "ensures-antt": "AllValidWiener16 result × AllWienerEq16 model.cryo_wiener_filter ctf inv_snr result"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, 𝟘, ◌//◌
+
+-- Embedding coordinate in [-4, 4]
+abbrev pub ValidCoord : Float → Type 0
+ValidCoord x = F32InRange (neg (4 // 1)) (4 // 1) x
+
+-- Single subspace squared distance / LUT entry in [0, 64]
+abbrev pub ValidLut : Float → Type 0
+ValidLut x = F32InRange 𝟘 (64 // 1) x
+
+-- Accumulated squared L2 distance in [0, 1024]
+abbrev pub ValidDist : Float → Type 0
+ValidDist x = F32InRange 𝟘 (1024 // 1) x
+
+-- Wider output distance in [0, 2048]
+abbrev pub ValidOutDist : Float → Type 0
+ValidOutDist x = F32InRange 𝟘 (2048 // 1) x
+
+-- Quantization residual squared radius in [0, 64]
+abbrev pub ValidResSq : Float → Type 0
+ValidResSq x = F32InRange 𝟘 (64 // 1) x
+
+-- Certified parallelogram lower bound in [-64, 512]
+abbrev pub ValidLb : Float → Type 0
+ValidLb x = F32InRange (neg (64 // 1)) (512 // 1) x
+
+-- Centroid code / count in [0, 256]
+abbrev pub ValidCode : Float → Type 0
+ValidCode x = F32InRange 𝟘 (256 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD ADC-PQ accumulation
+abbrev pub ValidDist16 : F32x16 → Type 0
+ValidDist16 v =
+    ValidDist (v.l0) × ValidDist (v.l1)
+  × ValidDist (v.l2) × ValidDist (v.l3)
+  × ValidDist (v.l4) × ValidDist (v.l5)
+  × ValidDist (v.l6) × ValidDist (v.l7)
+  × ValidDist (v.l8) × ValidDist (v.l9)
+  × ValidDist (v.l10) × ValidDist (v.l11)
+  × ValidDist (v.l12) × ValidDist (v.l13)
+  × ValidDist (v.l14) × ValidDist (v.l15)
+
+abbrev pub ValidLut16 : F32x16 → Type 0
+ValidLut16 v =
+    ValidLut (v.l0) × ValidLut (v.l1)
+  × ValidLut (v.l2) × ValidLut (v.l3)
+  × ValidLut (v.l4) × ValidLut (v.l5)
+  × ValidLut (v.l6) × ValidLut (v.l7)
+  × ValidLut (v.l8) × ValidLut (v.l9)
+  × ValidLut (v.l10) × ValidLut (v.l11)
+  × ValidLut (v.l12) × ValidLut (v.l13)
+  × ValidLut (v.l14) × ValidLut (v.l15)
+
+abbrev pub ValidOut16 : F32x16 → Type 0
+ValidOut16 v =
+    ValidOutDist (v.l0) × ValidOutDist (v.l1)
+  × ValidOutDist (v.l2) × ValidOutDist (v.l3)
+  × ValidOutDist (v.l4) × ValidOutDist (v.l5)
+  × ValidOutDist (v.l6) × ValidOutDist (v.l7)
+  × ValidOutDist (v.l8) × ValidOutDist (v.l9)
+  × ValidOutDist (v.l10) × ValidOutDist (v.l11)
+  × ValidOutDist (v.l12) × ValidOutDist (v.l13)
+  × ValidOutDist (v.l14) × ValidOutDist (v.l15)

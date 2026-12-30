@@ -1,0 +1,78 @@
+{
+  "name": "int4_gemv",
+  "entry": "main.goose",
+  "sources": ["int4_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "Int4GemvSpec": "specs"
+  },
+  "spec-imports": [
+    "from Int4GemvSpec use ValidNibble, ValidCenteredI32, ValidQ4F32, ValidAct, ValidScale1, ValidScaleQ, ValidRawScale, ValidRaw, ValidAcc, ValidAccOut, ValidErr, ValidAcc16, ValidQ4F32_16, ValidAct16, ValidAccOut16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "q4_center_i32",
+    "q4_dequant",
+    "q4_raw_mac",
+    "q4_group_mac",
+    "q4_act_clamp",
+    "q4_scale_clamp",
+    "q4_abs_err",
+    "q4_raw_mac16"
+  ],
+  "contracts": [
+    {
+      "file": "int4_core.goose",
+      "func": "q4_center_i32",
+      "requires-antt": "ValidNibble q",
+      "ensures-antt": "ValidCenteredI32 result"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_dequant",
+      "requires-antt": "ValidQ4F32 q_c × ValidScale1 scale",
+      "ensures-antt": "ValidAct result × (val q_c ≡ 𝟘 → val result ≡ 𝟘) × (val scale ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_raw_mac",
+      "requires-antt": "ValidAcc acc × ValidQ4F32 q_c × ValidAct x",
+      "ensures-antt": "ValidAccOut result × (val q_c ≡ 𝟘 → val result ≡ val acc) × (val x ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_group_mac",
+      "requires-antt": "ValidAcc y_acc × ValidAcc group_dot × ValidScaleQ scale",
+      "ensures-antt": "ValidAccOut result × (val scale ≡ 𝟘 → val result ≡ val y_acc)"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_act_clamp",
+      "requires-antt": "ValidRaw x",
+      "ensures-antt": "ValidAct result"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_scale_clamp",
+      "requires-antt": "ValidRawScale s",
+      "ensures-antt": "ValidScaleQ result"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_abs_err",
+      "requires-antt": "ValidAct w_orig × ValidAct w_deq",
+      "ensures-antt": "ValidErr result × (val w_orig ≡ val w_deq → val result ≡ 𝟘)"
+    },
+    {
+      "file": "int4_core.goose",
+      "func": "q4_raw_mac16",
+      "requires-antt": "ValidAcc16 acc × ValidQ4F32_16 q_c × ValidAct16 x",
+      "ensures-antt": "ValidAccOut16 result"
+    }
+  ]
+}

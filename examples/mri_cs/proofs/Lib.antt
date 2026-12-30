@@ -1,0 +1,395 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/mri_cs`
+-- (Compressed Sensing MRI: FISTA + Haar Wavelet + Total Variation).
+
+from GooseLogic.Floats use
+    Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul, f32_neg, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_sub_bound,
+    fl_0, fl_1, fl_64, fl_128, fl_256, fl_in_range, in_range32, sym_mul_sym
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use MriCsSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, dyadic bounds, and exactness helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_m64 : fl binary32 (neg (64 // 1)) ≡ neg (64 // 1)
+fl_m64 = fl_neg (64 // 1) fl_64
+
+fl_m128 : fl binary32 (neg (128 // 1)) ≡ neg (128 // 1)
+fl_m128 = fl_neg (128 // 1) fl_128
+
+fl_m256 : fl binary32 (neg (256 // 1)) ≡ neg (256 // 1)
+fl_m256 = fl_neg (256 // 1) fl_256
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_64 : HasVal (f32_of_nat 64) (64 // 1)
+unfolding val
+lit_64 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_2828427 : HasVal (f32_of_nat 2828427) (2828427 // 1)
+unfolding val
+lit_2828427 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_4000000 : HasVal (f32_of_nat 4000000) (4000000 // 1)
+unfolding val
+lit_4000000 = (tt, ring (reify atom) unfold alike in tt)
+
+sig_0 : specs.ValidSig (f32_of_nat 0)
+sig_0 =
+    fl_in_range (f32_of_nat 0) 𝟘 (neg (64 // 1)) (64 // 1) lit_0.0 (lit_0.1 ∙ sym fl_0) fl_m64 fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+mag_0 : specs.InRange 𝟘 (64 // 1) (f32_of_nat 0)
+mag_0 =
+    fl_in_range (f32_of_nat 0) 𝟘 𝟘 (64 // 1) lit_0.0 (lit_0.1 ∙ sym fl_0) fl_0 fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+mag_64 : specs.InRange 𝟘 (64 // 1) (f32_of_nat 64)
+mag_64 =
+    fl_in_range (f32_of_nat 64) (64 // 1) 𝟘 (64 // 1) lit_64.0 (lit_64.1 ∙ sym fl_64) fl_0 fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+inv_sqrt2_ok : specs.UnitF32 (f32_div (f32_of_nat 2828427) (f32_of_nat 4000000))
+inv_sqrt2_ok =
+    f32_div_bound (f32_of_nat 2828427) (f32_of_nat 4000000) 𝟘 𝟙 lit_2828427.0 lit_4000000.0
+        (lin lit_4000000.1 (reify atom) unfold follows in tt) fl_0 fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_2828427.1 & lit_4000000.1) (reify atom) unfold follows in tt)
+        (lin (lit_2828427.1 & lit_4000000.1) (reify atom) unfold follows in tt)
+
+f32_sym_mul_unit : (x u : Float) (A : ℚ)
+    → F32InRange (neg A) A x → specs.UnitF32 u
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul x u)
+f32_sym_mul_unit x u A (xf, hx0, hx1, _) (uf, hu0, hu1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val x) (val u) A 𝟙 hA0
+        (lin tt (reify atom) unfold follows in tt)
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hu0 (reify atom) unfold follows in tt) hu1 in
+    f32_mul_bound x u (neg A) A xf uf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_unit_mul_sym : (u x : Float) (A : ℚ)
+    → specs.UnitF32 u → F32InRange (neg A) A x
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul u x)
+f32_unit_mul_sym u x A (uf, hu0, hu1, _) (xf, hx0, hx1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val u) (val x) 𝟙 A
+        (lin tt (reify atom) unfold follows in tt) hA0
+        (lin hu0 (reify atom) unfold follows in tt) hu1
+        (lin hx0 (reify atom) unfold follows in tt) hx1 in
+    f32_mul_bound u x (neg A) A uf xf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_sub_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x ≡ val y → val (f32_sub x y) ≡ 𝟘
+f32_sub_val_zero x y xf yf hxy =
+    let h0 : val x - val y ≡ 𝟘 =
+        ap (λ q. q - val y) hxy ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_mul_val_one_l : (u x : Float) → IsFinite u → specs.ValidSig x → val u ≡ 𝟙 → val (f32_mul u x) ≡ val x
+f32_mul_val_one_l u x uf (xf, hx0, hx1, xfl) hu1 =
+    let he : val u * val x ≡ val x =
+        ap (λ q. q * val x) hu1 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = mul_val binary32 u x uf xf
+        (in_range32 (val u * val x)
+            (lin (he & hx0) (reify atom) unfold follows in tt)
+            (lin (he & hx1) (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) he ∙ xfl
+
+f32_add_val_zero_r : (x y : Float) → specs.ValidSig x → IsFinite y → val y ≡ 𝟘 → val (f32_add x y) ≡ val x
+f32_add_val_zero_r x y (xf, hx0, hx1, xfl) yf hy0 =
+    let he : val x + val y ≡ val x =
+        ap (λ q. val x + q) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = add_val binary32 x y xf yf
+        (in_range32 (val x + val y)
+            (lin (he & hx0) (reify atom) unfold follows in tt)
+            (lin (he & hx1) (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) he ∙ xfl
+
+f32_add_val_zero_l : (x y : Float) → IsFinite x → specs.ValidSig y → val x ≡ 𝟘 → val (f32_add x y) ≡ val y
+f32_add_val_zero_l x y xf (yf, hy0, hy1, yfl) hx0 =
+    let he : val x + val y ≡ val y =
+        ap (λ q. q + val y) hx0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = add_val binary32 x y xf yf
+        (in_range32 (val x + val y)
+            (lin (he & hy0) (reify atom) unfold follows in tt)
+            (lin (he & hy1) (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) he ∙ yfl
+
+-- ---- 1. `mri_soft_thresh`
+
+pub mri_soft_thresh_proof : needs.mri_soft_thresh-goal
+unfolding model.mri_soft_thresh
+mri_soft_thresh_proof x tau ((xf, hx0, hx1, _), (tf, ht0, ht1, _)) =
+    let (ntf, ntv) = neg_val tau tf in
+    go1 ntf ntv (f32_lt tau x) refl
+  where
+    go2 : IsFinite (f32_neg tau) → val (f32_neg tau) ≡ neg (val tau)
+        → (b2 : Bool) → b2 ≡ f32_lt x (f32_neg tau)
+        → let res = cond b2 (f32_add x tau) (f32_of_nat 0) in
+          specs.ValidSig res × ((neg (val tau) ≤ val x) → (val x ≤ val tau) → (val res ≡ 𝟘))
+    go2 ntf ntv true hc2 =
+        let hlt : val x < val (f32_neg tau) = (lt_iff x (f32_neg tau) xf ntf).0 (subst T hc2 tt) in
+        let hsig : specs.ValidSig (f32_add x tau) =
+            f32_add_bound x tau (neg (64 // 1)) (64 // 1) xf tf fl_m64 fl_64
+                (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+                (lin (hx0 & ht0) (reify atom) unfold follows in tt)
+                (lin (hlt & ntv) (reify atom) unfold follows in tt) in
+        (hsig, λ hlo _. absurd (lin (hlt & ntv & hlo) (reify atom) unfold follows in tt))
+    go2 _ _ false _ = (sig_0, λ _ _. lit_0.1)
+
+    go1 : IsFinite (f32_neg tau) → val (f32_neg tau) ≡ neg (val tau)
+        → (b1 : Bool) → b1 ≡ f32_lt tau x
+        → let res = cond b1 (f32_sub x tau) (cond (f32_lt x (f32_neg tau)) (f32_add x tau) (f32_of_nat 0)) in
+          specs.ValidSig res × ((neg (val tau) ≤ val x) → (val x ≤ val tau) → (val res ≡ 𝟘))
+    go1 _ _ true hc1 =
+        let hlt : val tau < val x = (lt_iff tau x tf xf).0 (subst T hc1 tt) in
+        let hsig : specs.ValidSig (f32_sub x tau) =
+            f32_sub_bound x tau (neg (64 // 1)) (64 // 1) xf tf fl_m64 fl_64
+                (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+                (lin hlt (reify atom) unfold follows in tt)
+                (lin (hx1 & ht0) (reify atom) unfold follows in tt) in
+        (hsig, λ _ hhi. absurd (lin (hlt & hhi) (reify atom) unfold follows in tt))
+    go1 ntf ntv false _ = go2 ntf ntv (f32_lt x (f32_neg tau)) refl
+
+-- ---- 2. `mri_haar_lo`
+
+pub mri_haar_lo_proof : needs.mri_haar_lo-goal
+unfolding model.mri_haar_lo
+mri_haar_lo_proof a b ((af, ha0, ha1, _), (bf, hb0, hb1, _)) =
+    let hs : F32InRange (neg (128 // 1)) (128 // 1) (f32_add a b) =
+        f32_add_bound a b (neg (128 // 1)) (128 // 1) af bf fl_m128 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (ha0 & hb0) (reify atom) unfold follows in tt)
+            (lin (ha1 & hb1) (reify atom) unfold follows in tt) in
+    f32_sym_mul_unit (f32_add a b) (f32_div (f32_of_nat 2828427) (f32_of_nat 4000000)) (128 // 1)
+        hs inv_sqrt2_ok fl_128
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+-- ---- 3. `mri_haar_hi`
+
+pub mri_haar_hi_proof : needs.mri_haar_hi-goal
+unfolding model.mri_haar_hi
+mri_haar_hi_proof a b ((af, ha0, ha1, _), (bf, hb0, hb1, _)) =
+    let c = f32_div (f32_of_nat 2828427) (f32_of_nat 4000000) in
+    let d = f32_sub a b in
+    let hd : F32InRange (neg (128 // 1)) (128 // 1) d =
+        f32_sub_bound a b (neg (128 // 1)) (128 // 1) af bf fl_m128 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (ha0 & hb1) (reify atom) unfold follows in tt)
+            (lin (ha1 & hb0) (reify atom) unfold follows in tt) in
+    let hres : F32InRange (neg (128 // 1)) (128 // 1) (f32_mul d c) =
+        f32_sym_mul_unit d c (128 // 1) hd inv_sqrt2_ok fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hzero : (val a ≡ val b) → val (f32_mul d c) ≡ 𝟘 = λ hab.
+        let hd0 : val d ≡ 𝟘 = f32_sub_val_zero a b af bf hab in
+        f32_mul_val_zero d c hd.0 inv_sqrt2_ok.0
+            (ap (λ q. q * val c) hd0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 4. `mri_dc_step`
+
+pub mri_dc_step_proof : needs.mri_dc_step-goal
+unfolding model.mri_dc_step
+mri_dc_step_proof x y_k alpha (hx, hy, ha) =
+    let (xf, _, _, _) = hx in
+    let (yf, _, _, _) = hy in
+    let (af, ha0, ha1, _) = ha in
+    let oma = f32_sub (f32_of_nat 1) alpha in
+    let homa : specs.UnitF32 oma =
+        f32_sub_bound (f32_of_nat 1) alpha 𝟘 𝟙 lit_1.0 af fl_0 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & ha1) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & ha0) (reify atom) unfold follows in tt) in
+    let t1 = f32_mul oma x in
+    let ht1 : specs.ValidSig t1 =
+        f32_unit_mul_sym oma x (64 // 1) homa hx fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let t2 = f32_mul alpha y_k in
+    let ht2 : specs.ValidSig t2 =
+        f32_unit_mul_sym alpha y_k (64 // 1) ha hy fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : F32InRange (neg (128 // 1)) (128 // 1) (f32_add t1 t2) =
+        f32_add_bound t1 t2 (neg (128 // 1)) (128 // 1) ht1.0 ht2.0 fl_m128 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (ht1.1 & ht2.1) (reify atom) unfold follows in tt)
+            (lin (ht1.2 & ht2.2) (reify atom) unfold follows in tt) in
+    let ha_zero : (val alpha ≡ 𝟘) → val (f32_add t1 t2) ≡ val x = λ h0.
+        let he : val (f32_of_nat 1) - val alpha ≡ 𝟙 =
+            ap (λ q. q - val alpha) lit_1.1 ∙ ap (λ q. 𝟙 - q) h0 ∙ ring (reify atom) unfold alike in tt in
+        let (_, omav) = sub_val binary32 (f32_of_nat 1) alpha lit_1.0 af
+            (in_range32 (val (f32_of_nat 1) - val alpha)
+                (lin he (reify atom) unfold follows in tt)
+                (lin he (reify atom) unfold follows in tt)) in
+        let homa1 : val oma ≡ 𝟙 = omav ∙ ap (fl binary32) he ∙ fl_1 in
+        let ht1x : val t1 ≡ val x = f32_mul_val_one_l oma x homa.0 hx homa1 in
+        let ht20 : val t2 ≡ 𝟘 = f32_mul_val_zero alpha y_k af yf
+            (ap (λ q. q * val y_k) h0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_add_val_zero_r t1 t2 ht1 ht2.0 ht20 ∙ ht1x in
+    let ha_one : (val alpha ≡ 𝟙) → val (f32_add t1 t2) ≡ val y_k = λ h1.
+        let homa0 : val oma ≡ 𝟘 = f32_sub_val_zero (f32_of_nat 1) alpha lit_1.0 af (lit_1.1 ∙ sym h1) in
+        let ht10 : val t1 ≡ 𝟘 = f32_mul_val_zero oma x homa.0 xf
+            (ap (λ q. q * val x) homa0 ∙ ring (reify atom) unfold alike in tt) in
+        let ht2y : val t2 ≡ val y_k = f32_mul_val_one_l alpha y_k af hy h1 in
+        f32_add_val_zero_l t1 t2 ht1.0 ht2 ht10 ∙ ht2y in
+    (hres, ha_zero, ha_one)
+
+-- ---- 5. `mri_nesterov_extrap`
+
+pub mri_nesterov_extrap_proof : needs.mri_nesterov_extrap-goal
+unfolding model.mri_nesterov_extrap
+mri_nesterov_extrap_proof x_new x_old beta (hnew, hold, hbeta) =
+    let (nf, n0, n1, _) = hnew in
+    let (of_, o0, o1, _) = hold in
+    let (bf, _, _, _) = hbeta in
+    let diff = f32_sub x_new x_old in
+    let hdiff : F32InRange (neg (128 // 1)) (128 // 1) diff =
+        f32_sub_bound x_new x_old (neg (128 // 1)) (128 // 1) nf of_ fl_m128 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (n0 & o1) (reify atom) unfold follows in tt)
+            (lin (n1 & o0) (reify atom) unfold follows in tt) in
+    let mom = f32_mul beta diff in
+    let hmom : F32InRange (neg (128 // 1)) (128 // 1) mom =
+        f32_unit_mul_sym beta diff (128 // 1) hbeta hdiff fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : F32InRange (neg (256 // 1)) (256 // 1) (f32_add x_new mom) =
+        f32_add_bound x_new mom (neg (256 // 1)) (256 // 1) nf hmom.0 fl_m256 fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (n0 & hmom.1) (reify atom) unfold follows in tt)
+            (lin (n1 & hmom.2) (reify atom) unfold follows in tt) in
+    let hb_zero : (val beta ≡ 𝟘) → val (f32_add x_new mom) ≡ val x_new = λ hb0.
+        let hmom0 : val mom ≡ 𝟘 = f32_mul_val_zero beta diff bf hdiff.0
+            (ap (λ q. q * val diff) hb0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_add_val_zero_r x_new mom hnew hmom.0 hmom0 in
+    let hfixed : (val x_new ≡ val x_old) → val (f32_add x_new mom) ≡ val x_new = λ heq.
+        let hdiff0 : val diff ≡ 𝟘 = f32_sub_val_zero x_new x_old nf of_ heq in
+        let hmom0 : val mom ≡ 𝟘 = f32_mul_val_zero beta diff bf hdiff.0
+            (ap (λ q. val beta * q) hdiff0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_add_val_zero_r x_new mom hnew hmom.0 hmom0 in
+    (hres, hb_zero, hfixed)
+
+-- ---- 6. `mri_tv_step`
+
+pub mri_tv_step_proof : needs.mri_tv_step-goal
+unfolding model.mri_tv_step
+mri_tv_step_proof u div_p lam (hu, hd, hlam) =
+    let step = f32_mul lam div_p in
+    let hstep : specs.ValidSig step =
+        f32_unit_mul_sym lam div_p (64 // 1) hlam hd fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : F32InRange (neg (128 // 1)) (128 // 1) (f32_add u step) =
+        f32_add_bound u step (neg (128 // 1)) (128 // 1) hu.0 hstep.0 fl_m128 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hu.1 & hstep.1) (reify atom) unfold follows in tt)
+            (lin (hu.2 & hstep.2) (reify atom) unfold follows in tt) in
+    let hzero : (val div_p ≡ 𝟘) → val (f32_add u step) ≡ val u = λ hd0.
+        let hstep0 : val step ≡ 𝟘 = f32_mul_val_zero lam div_p hlam.0 hd.0
+            (ap (λ q. val lam * q) hd0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_add_val_zero_r u step hu hstep.0 hstep0 in
+    (hres, hzero)
+
+-- ---- 7. `mri_mag_clamp`
+
+pub mri_mag_clamp_proof : needs.mri_mag_clamp-goal
+unfolding model.mri_mag_clamp
+mri_mag_clamp_proof x (xf, _, _, xfl) = go1 (f32_lt x (f32_of_nat 0)) refl
+  where
+    go2 : 𝟘 ≤ val x → (b2 : Bool) → b2 ≡ f32_lt (f32_of_nat 64) x
+        → specs.InRange 𝟘 (64 // 1) (cond b2 (f32_of_nat 64) x)
+    go2 _ true _ = mag_64
+    go2 hx0 false hc2 =
+        let h_not_lt : ¬ (val (f32_of_nat 64) < val x) =
+            λ h. subst T (sym hc2) ((lt_iff (f32_of_nat 64) x lit_64.0 xf).1 h) in
+        (xf, hx0, lin (stable _ _ h_not_lt & lit_64.1) (reify atom) unfold follows in tt, xfl)
+
+    go1 : (b1 : Bool) → b1 ≡ f32_lt x (f32_of_nat 0)
+        → specs.InRange 𝟘 (64 // 1) (cond b1 (f32_of_nat 0) (cond (f32_lt (f32_of_nat 64) x) (f32_of_nat 64) x))
+    go1 true _ = mag_0
+    go1 false hc1 =
+        let h_not_lt : ¬ (val x < val (f32_of_nat 0)) =
+            λ h. subst T (sym hc1) ((lt_iff x (f32_of_nat 0) xf lit_0.0).1 h) in
+        let hx0 : 𝟘 ≤ val x = lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        go2 hx0 (f32_lt (f32_of_nat 64) x) refl
+
+-- ---- 8. `mri_soft_thresh16`
+
+mri_soft_thresh_lane : (v tau : Float) → specs.ValidSig v → specs.ValidTau tau
+    → specs.ValidSig (model.mri_soft_thresh v tau) × (model.mri_soft_thresh v tau ≡ model.mri_soft_thresh v tau)
+mri_soft_thresh_lane v tau hv htau =
+    ((mri_soft_thresh_proof v tau (hv, htau)).0, refl)
+
+pub mri_soft_thresh16_proof : needs.mri_soft_thresh16-goal
+unfolding model.mri_soft_thresh16 model.mri_soft_thresh
+mri_soft_thresh16_proof x tau
+    ((x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15), htau) =
+    let l0 = mri_soft_thresh_lane x.l0 tau x0 htau in
+    let l1 = mri_soft_thresh_lane x.l1 tau x1 htau in
+    let l2 = mri_soft_thresh_lane x.l2 tau x2 htau in
+    let l3 = mri_soft_thresh_lane x.l3 tau x3 htau in
+    let l4 = mri_soft_thresh_lane x.l4 tau x4 htau in
+    let l5 = mri_soft_thresh_lane x.l5 tau x5 htau in
+    let l6 = mri_soft_thresh_lane x.l6 tau x6 htau in
+    let l7 = mri_soft_thresh_lane x.l7 tau x7 htau in
+    let l8 = mri_soft_thresh_lane x.l8 tau x8 htau in
+    let l9 = mri_soft_thresh_lane x.l9 tau x9 htau in
+    let l10 = mri_soft_thresh_lane x.l10 tau x10 htau in
+    let l11 = mri_soft_thresh_lane x.l11 tau x11 htau in
+    let l12 = mri_soft_thresh_lane x.l12 tau x12 htau in
+    let l13 = mri_soft_thresh_lane x.l13 tau x13 htau in
+    let l14 = mri_soft_thresh_lane x.l14 tau x14 htau in
+    let l15 = mri_soft_thresh_lane x.l15 tau x15 htau in
+    ((l0.0, l1.0, l2.0, l3.0, l4.0, l5.0, l6.0, l7.0,
+      l8.0, l9.0, l10.0, l11.0, l12.0, l13.0, l14.0, l15.0),
+     (l0.1, l1.1, l2.1, l3.1, l4.1, l5.1, l6.1, l7.1,
+      l8.1, l9.1, l10.1, l11.1, l12.1, l13.1, l14.1, l15.1))
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    mri_soft_thresh_ok = mri_soft_thresh_proof;
+    mri_haar_lo_ok = mri_haar_lo_proof;
+    mri_haar_hi_ok = mri_haar_hi_proof;
+    mri_dc_step_ok = mri_dc_step_proof;
+    mri_nesterov_extrap_ok = mri_nesterov_extrap_proof;
+    mri_tv_step_ok = mri_tv_step_proof;
+    mri_mag_clamp_ok = mri_mag_clamp_proof;
+    mri_soft_thresh16_ok = mri_soft_thresh16_proof
+}

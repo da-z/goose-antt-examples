@@ -1,0 +1,40 @@
+-- Domain specifications for AlphaFold2/3 Evoformer Triangle Multiplicative Update & IPA.
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌//◌, neg
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidAct : Float → Type 0
+ValidAct x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+abbrev pub AllValidAct16 : F32x16 → Type 0
+AllValidAct16 v =
+    ValidAct v.l0 × ValidAct v.l1 × ValidAct v.l2 × ValidAct v.l3
+    × ValidAct v.l4 × ValidAct v.l5 × ValidAct v.l6 × ValidAct v.l7
+    × ValidAct v.l8 × ValidAct v.l9 × ValidAct v.l10 × ValidAct v.l11
+    × ValidAct v.l12 × ValidAct v.l13 × ValidAct v.l14 × ValidAct v.l15
+
+abbrev pub AllUnit16 : F32x16 → Type 0
+AllUnit16 v =
+    UnitF32 v.l0 × UnitF32 v.l1 × UnitF32 v.l2 × UnitF32 v.l3
+    × UnitF32 v.l4 × UnitF32 v.l5 × UnitF32 v.l6 × UnitF32 v.l7
+    × UnitF32 v.l8 × UnitF32 v.l9 × UnitF32 v.l10 × UnitF32 v.l11
+    × UnitF32 v.l12 × UnitF32 v.l13 × UnitF32 v.l14 × UnitF32 v.l15
+
+abbrev pub AllSigEq16 : (Float → Float) → F32x16 → F32x16 → Type 0
+AllSigEq16 f x res =
+    (res.l0 ≡ f x.l0) × (res.l1 ≡ f x.l1)
+    × (res.l2 ≡ f x.l2) × (res.l3 ≡ f x.l3)
+    × (res.l4 ≡ f x.l4) × (res.l5 ≡ f x.l5)
+    × (res.l6 ≡ f x.l6) × (res.l7 ≡ f x.l7)
+    × (res.l8 ≡ f x.l8) × (res.l9 ≡ f x.l9)
+    × (res.l10 ≡ f x.l10) × (res.l11 ≡ f x.l11)
+    × (res.l12 ≡ f x.l12) × (res.l13 ≡ f x.l13)
+    × (res.l14 ≡ f x.l14) × (res.l15 ≡ f x.l15)

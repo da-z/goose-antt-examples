@@ -1,0 +1,116 @@
+-- Formal IEEE 754 binary32 & real-analysis specifications for 3D Lennard-Jones
+-- shifted-force Molecular Dynamics with periodic boundaries and Velocity-Verlet.
+-- Zero axioms.
+
+from GooseLogic.Floats use F32x16, Float, Float3, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from RattleIntegers.Integer use ℤ, pos, ◌+ℤ◌, ◌≤ℤ◌
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use ◌*◌ as Rmul, ◌+◌ as Radd, ◌-◌ as Rsub, neg as Rneg, rat as Rrat
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, nat, neg, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- Canonical IEEE 754 binary32 float.
+abbrev pub IsF32 : Float → Type 0
+IsF32 x = IsFinite x × (fl binary32 (val x) ≡ val x)
+
+-- Bounded finite binary32 scalar.
+abbrev pub BoundedF32 : ℚ → Float → Type 0
+BoundedF32 B x = IsF32 x × (neg B ≤ val x) × (val x ≤ B)
+
+abbrev pub BoundedF32x16 : ℚ → F32x16 → Type 0
+BoundedF32x16 B v =
+    BoundedF32 B v.l0 × BoundedF32 B v.l1 × BoundedF32 B v.l2 × BoundedF32 B v.l3
+    × BoundedF32 B v.l4 × BoundedF32 B v.l5 × BoundedF32 B v.l6 × BoundedF32 B v.l7
+    × BoundedF32 B v.l8 × BoundedF32 B v.l9 × BoundedF32 B v.l10 × BoundedF32 B v.l11
+    × BoundedF32 B v.l12 × BoundedF32 B v.l13 × BoundedF32 B v.l14 × BoundedF32 B v.l15
+
+-- Valid simulation box length `L ∈ [1, 1024]` and half-box `half_l = L / 2`.
+abbrev pub ValidBox : Float → Float → Type 0
+ValidBox box_l half_l =
+    IsF32 box_l × IsF32 half_l
+    × (𝟙 ≤ val box_l) × (val box_l ≤ nat 1024)
+    × (nat 2 * val half_l ≡ val box_l)
+
+-- Safe squared separation for Lennard-Jones force evaluation (`1/4 <= r2 <= 4096`).
+abbrev pub SafeR2 : Float → Type 0
+SafeR2 r2 = IsFinite r2 × (1 // 4 ≤ val r2) × (val r2 ≤ nat 4096)
+
+abbrev pub SafeR2x16 : F32x16 → Type 0
+SafeR2x16 v =
+    SafeR2 v.l0 × SafeR2 v.l1 × SafeR2 v.l2 × SafeR2 v.l3
+    × SafeR2 v.l4 × SafeR2 v.l5 × SafeR2 v.l6 × SafeR2 v.l7
+    × SafeR2 v.l8 × SafeR2 v.l9 × SafeR2 v.l10 × SafeR2 v.l11
+    × SafeR2 v.l12 × SafeR2 v.l13 × SafeR2 v.l14 × SafeR2 v.l15
+
+-- Cutoff squared `r_cut^2 = 2.5^2 = 25/4 = 6.25`.
+abbrev pub R_CUT2 : ℚ
+R_CUT2 = 25 // 4
+
+-- Safe displacement vector `(dx, dy, dz)` outside the hard-core singularity (`r2 >= 1/4`).
+abbrev pub SafeDisp : Float → Float → Float → Type 0
+SafeDisp dx dy dz =
+    IsFinite dx × IsFinite dy × IsFinite dz
+    × (neg (nat 32) ≤ val dx) × (val dx ≤ nat 32)
+    × (neg (nat 32) ≤ val dy) × (val dy ≤ nat 32)
+    × (neg (nat 32) ≤ val dz) × (val dz ≤ nat 32)
+    × (1 // 4 + 1 // 1024 ≤ val dx * val dx + val dy * val dy + val dz * val dz)
+
+-- Exact IEEE 754 Newton's 3rd Law antisymmetry: `F(-dr) == -F(dr)` on every axis.
+abbrev pub Newton3rdLaw : Float3 → Float3 → Type 0
+Newton3rdLaw f_ij f_ji =
+    IsFinite f_ij.x × IsFinite f_ij.y × IsFinite f_ij.z
+    × IsFinite f_ji.x × IsFinite f_ji.y × IsFinite f_ji.z
+    × (val f_ji.x ≡ neg (val f_ij.x))
+    × (val f_ji.y ≡ neg (val f_ij.y))
+    × (val f_ji.z ≡ neg (val f_ij.z))
+
+-- Exact Velocity-Verlet symplectic step over the Dedekind reals `ℝ`.
+abbrev pub verlet_real_x : ℝ → ℝ → ℝ → ℝ → ℝ
+verlet_real_x x v f0 dt =
+    let vh = Radd v (Rmul (Rmul (Rrat (1 // 2)) dt) f0) in
+    Radd x (Rmul dt vh)
+
+abbrev pub verlet_real_v : ℝ → ℝ → ℝ → ℝ → ℝ
+verlet_real_v v f0 f1 dt =
+    let vh = Radd v (Rmul (Rmul (Rrat (1 // 2)) dt) f0) in
+    Radd vh (Rmul (Rmul (Rrat (1 // 2)) dt) f1)
+
+-- Time-reversibility statement over `ℝ`: negating velocity after `(x, v) -> (x', v')`
+-- and integrating forward with swapped forces `(f1, f0)` recovers exact `(x, -v)`.
+abbrev pub VerletTimeReversible : Type 1
+VerletTimeReversible =
+    (x v f0 f1 dt : ℝ)
+    → let x1 = verlet_real_x x v f0 dt in
+      let v1 = verlet_real_v v f0 f1 dt in
+      let x_back = verlet_real_x x1 (Rneg v1) f1 dt in
+      let v_back = verlet_real_v (Rneg v1) f1 f0 dt in
+      (x_back ≡ x) × (Rneg v_back ≡ v)
+
+-- Distinct in-bounds cluster index pair `(a, b)` in `[0, n)` with `n <= 10^9` (no i64 overflow).
+abbrev pub ValidClusterPair : ℤ → ℤ → ℤ → Type 0
+ValidClusterPair a b n =
+    (pos 0 ≤ℤ a) × (pos 0 ≤ℤ b) × ¬ (a ≡ b)
+    × (pos 1 ≤ℤ n) × (n ≤ℤ pos 1000000000)
+    × (a ≤ℤ n) × ¬ (a ≡ n)
+    × (b ≤ℤ n) × ¬ (b ≡ n)
+
+-- Exact Newton's 3rd Law half-order tournament property: for distinct clusters `(a, b)`,
+-- `keep(a, b)` and `keep(b, a)` have strictly opposite Boolean values (every pair visited once!).
+abbrev pub HalfOrderAntisym : Bool → Bool → Type 0
+HalfOrderAntisym ab ba = (ab ≡ true → ba ≡ false) × (ab ≡ false → ba ≡ true)
+
+-- Adjacent periodic slab indices `s1, s2 ∈ [0, n_slabs)` with `n_slabs >= 3` and
+-- `s2 ∈ {s1 - 1, s1, s1 + 1} mod n_slabs` (guaranteed when `slab_width > r_list`).
+abbrev pub ValidAdjSlabs : ℤ → ℤ → ℤ → Type 0
+ValidAdjSlabs s1 s2 ns =
+    (pos 0 ≤ℤ s1) × (pos 0 ≤ℤ s2)
+    × (pos 3 ≤ℤ ns) × (ns ≤ℤ pos 1000000)
+    × (s1 ≤ℤ ns) × ¬ (s1 ≡ ns)
+    × (s2 ≤ℤ ns) × ¬ (s2 ≡ ns)
+    × ((s1 ≡ s2)
+       ⊎ ((s2 ≡ s1 +ℤ pos 1) ⊎ ((s1 +ℤ pos 1 ≡ ns) × (s2 ≡ pos 0)))
+       ⊎ ((s1 ≡ s2 +ℤ pos 1) ⊎ ((s2 +ℤ pos 1 ≡ ns) × (s1 ≡ pos 0))))

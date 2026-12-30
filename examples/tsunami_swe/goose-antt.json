@@ -1,0 +1,78 @@
+{
+  "name": "tsunami_swe",
+  "entry": "main.goose",
+  "sources": ["swe_core.goose"],
+  "spec-mounts": {
+    "TsunamiSweSpec": "specs"
+  },
+  "spec-imports": [
+    "from TsunamiSweSpec use InRange, Le16, ValidBathy, ValidBathy16, ValidDepth, ValidDepth16, ValidFlux, ValidMomentum, ValidSpeed, ValidVel",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌-◌, ◌*◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "swe_z_star",
+    "swe_h_recon",
+    "swe_desing_vel",
+    "swe_rusanov_h_flux",
+    "swe_rusanov_hu_flux",
+    "swe_depth_update",
+    "swe_cfl_ok",
+    "swe_h_recon16"
+  ],
+  "contracts": [
+    {
+      "func": "swe_z_star",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidBathy z_l × ValidBathy z_r",
+      "ensures-antt": "ValidBathy result × (val z_l ≤ val result) × (val z_r ≤ val result) × (val (model.swe_z_star z_r z_l) ≡ val result)"
+    },
+    {
+      "func": "swe_h_recon",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidDepth h × ValidBathy z × ValidBathy z_star × (val z ≤ val z_star)",
+      "ensures-antt": "ValidDepth result × (val result ≤ val h)"
+    },
+    {
+      "func": "swe_desing_vel",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidMomentum hu × ValidDepth h",
+      "ensures-antt": "InRange (𝟘 - (262144 // 1)) (262144 // 1) result × ((val h ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "func": "swe_rusanov_h_flux",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidDepth h_l × ValidVel u_l × ValidDepth h_r × ValidVel u_r × ValidSpeed s_max",
+      "ensures-antt": "ValidFlux result × (((val u_l ≡ 𝟘) × (val u_r ≡ 𝟘) × (val h_l ≡ val h_r)) → (val result ≡ 𝟘))"
+    },
+    {
+      "func": "swe_rusanov_hu_flux",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidDepth h_l × ValidVel u_l × ValidDepth h_r × ValidVel u_r × ValidSpeed s_max",
+      "ensures-antt": "InRange (𝟘 - (262144 // 1)) (262144 // 1) result"
+    },
+    {
+      "func": "swe_depth_update",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidDepth h × ValidFlux f_west × ValidFlux f_east × ValidFlux f_south × ValidFlux f_north × InRange 𝟘 (1 // 16) dt_dx",
+      "ensures-antt": "InRange 𝟘 (2048 // 1) result"
+    },
+    {
+      "func": "swe_cfl_ok",
+      "file": "swe_core.goose",
+      "requires-antt": "InRange 𝟘 (1 // 1) dt × InRange 𝟘 (1 // 1) inv_dx × ValidSpeed s_max",
+      "ensures-antt": "(result ≡ true) → (val dt * val inv_dx * val s_max ≤ 33 // 64)"
+    },
+    {
+      "func": "swe_h_recon16",
+      "file": "swe_core.goose",
+      "requires-antt": "ValidDepth16 h × ValidBathy16 z × ValidBathy16 z_star × Le16 z z_star",
+      "ensures-antt": "ValidDepth16 result × Le16 result h × (result.l0 ≡ model.swe_h_recon h.l0 z.l0 z_star.l0) × (result.l15 ≡ model.swe_h_recon h.l15 z.l15 z_star.l15)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

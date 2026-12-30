@@ -1,0 +1,245 @@
+-- Formal specifications for DNA 2-bit encoding, 64-wide u8 and 32-wide i16
+-- Smith-Waterman local alignment, and 8-wide AVX-512 Myers 64-bit edit distance (zero axioms).
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleIntegers.Integer use difference, eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌
+from GooseLogic.Words use InI16, InU8, InU64, add_u64_wrap, band_u64, bnot_u64, bor_u64, bxor_u64, int_max, two64
+from GooseLogic.Vectors use I16x32, U64x8, U8x64
+from native.Bits use test_bit
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- 2-bit NCBI/minimap2 DNA alphabet: A=0, C=1, G=2, T=3.
+abbrev pub IsBase : ℕ → Type 0
+IsBase b = b < 4
+
+abbrev pub AllBases : List ℕ → Type 0
+AllBases xs = (i : ℕ) → i < length xs → IsBase (get_or xs i 0)
+
+abbrev pub comp_base : ℕ → ℕ
+comp_base b = 3 - b
+
+-- Recursive GC-base counter specification (`C = 1`, `G = 2`).
+unfoldable pub gc_count : List ℕ → ℕ
+gc_count [] = zero
+gc_count (b ∷ rest) = cond (eqb b 1 || eqb b 2) (suc (gc_count rest)) (gc_count rest)
+
+-- Mathematical Smith-Waterman local alignment cell recurrence over ℤ:
+--   H(i, j) = max(0, diag + subst(q, t), up - gap, left - gap).
+abbrev pub subst_score : ℕ → ℕ → ℤ → ℤ → ℤ
+subst_score q t match_s mismatch_s = cond (eqb q t) match_s mismatch_s
+
+abbrev pub sw_cell : ℤ → ℤ → ℤ → ℕ → ℕ → ℤ → ℤ → ℤ → ℤ
+sw_cell diag up left q t match_s mismatch_s gap =
+    let s_diag = diag +ℤ subst_score q t match_s mismatch_s in
+    let s_up = up -ℤ gap in
+    let s_left = left -ℤ gap in
+    int_max (pos 0) (int_max s_diag (int_max s_up s_left))
+
+-- Safe score range guaranteeing zero i16 overflow in Smith-Waterman cells.
+abbrev pub SafeSWScore : ℤ → Type 0
+SafeSWScore s = (pos 0 ≤ℤ s) × (s ≤ℤ pos 30000)
+
+abbrev pub SafeSWParams : ℤ → ℤ → ℤ → Type 0
+SafeSWParams match_s mismatch_s gap =
+    (pos 0 ≤ℤ match_s) × (match_s ≤ℤ pos 1000)
+    × (negsuc 999 ≤ℤ mismatch_s) × (mismatch_s ≤ℤ pos 0)
+    × (pos 1 ≤ℤ gap) × (gap ≤ℤ pos 1000)
+
+abbrev pub SafeSWVec32 : I16x32 → Type 0
+SafeSWVec32 v =
+    SafeSWScore v.l0 × SafeSWScore v.l1 × SafeSWScore v.l2 × SafeSWScore v.l3
+    × SafeSWScore v.l4 × SafeSWScore v.l5 × SafeSWScore v.l6 × SafeSWScore v.l7
+    × SafeSWScore v.l8 × SafeSWScore v.l9 × SafeSWScore v.l10 × SafeSWScore v.l11
+    × SafeSWScore v.l12 × SafeSWScore v.l13 × SafeSWScore v.l14 × SafeSWScore v.l15
+    × SafeSWScore v.l16 × SafeSWScore v.l17 × SafeSWScore v.l18 × SafeSWScore v.l19
+    × SafeSWScore v.l20 × SafeSWScore v.l21 × SafeSWScore v.l22 × SafeSWScore v.l23
+    × SafeSWScore v.l24 × SafeSWScore v.l25 × SafeSWScore v.l26 × SafeSWScore v.l27
+    × SafeSWScore v.l28 × SafeSWScore v.l29 × SafeSWScore v.l30 × SafeSWScore v.l31
+
+abbrev pub LaneSWOk :
+    (d u l : ℤ) → (q t : ℕ) → (ms mm g out : ℤ) → Type 0
+LaneSWOk d u l q t ms mm g out =
+    (out ≡ sw_cell d u l q t ms mm g) × (pos 0 ≤ℤ out) × InI16 out
+
+abbrev pub sw_cell_z : ℤ → ℤ → ℤ → ℤ → ℤ → ℤ → ℤ → ℤ → ℤ
+sw_cell_z diag up left q t match_s mismatch_s gap =
+    let s_diag = diag +ℤ cond (eqb_ℤ q t) match_s mismatch_s in
+    let s_up = up -ℤ gap in
+    let s_left = left -ℤ gap in
+    int_max (pos 0) (int_max s_diag (int_max s_up s_left))
+
+abbrev pub LaneSW16ZOk :
+    (d u l q t ms mm g out : ℤ) → Type 0
+LaneSW16ZOk d u l q t ms mm g out =
+    (out ≡ sw_cell_z d u l q t ms mm g) × (pos 0 ≤ℤ out) × InI16 out
+
+abbrev pub All32SW16Ok :
+    (d u l q t : I16x32) → (ms mm g : ℤ) → I16x32 → Type 0
+All32SW16Ok d u l q t ms mm g r =
+    LaneSW16ZOk d.l0 u.l0 l.l0 q.l0 t.l0 ms mm g r.l0 × LaneSW16ZOk d.l1 u.l1 l.l1 q.l1 t.l1 ms mm g r.l1
+    × LaneSW16ZOk d.l2 u.l2 l.l2 q.l2 t.l2 ms mm g r.l2 × LaneSW16ZOk d.l3 u.l3 l.l3 q.l3 t.l3 ms mm g r.l3
+    × LaneSW16ZOk d.l4 u.l4 l.l4 q.l4 t.l4 ms mm g r.l4 × LaneSW16ZOk d.l5 u.l5 l.l5 q.l5 t.l5 ms mm g r.l5
+    × LaneSW16ZOk d.l6 u.l6 l.l6 q.l6 t.l6 ms mm g r.l6 × LaneSW16ZOk d.l7 u.l7 l.l7 q.l7 t.l7 ms mm g r.l7
+    × LaneSW16ZOk d.l8 u.l8 l.l8 q.l8 t.l8 ms mm g r.l8 × LaneSW16ZOk d.l9 u.l9 l.l9 q.l9 t.l9 ms mm g r.l9
+    × LaneSW16ZOk d.l10 u.l10 l.l10 q.l10 t.l10 ms mm g r.l10 × LaneSW16ZOk d.l11 u.l11 l.l11 q.l11 t.l11 ms mm g r.l11
+    × LaneSW16ZOk d.l12 u.l12 l.l12 q.l12 t.l12 ms mm g r.l12 × LaneSW16ZOk d.l13 u.l13 l.l13 q.l13 t.l13 ms mm g r.l13
+    × LaneSW16ZOk d.l14 u.l14 l.l14 q.l14 t.l14 ms mm g r.l14 × LaneSW16ZOk d.l15 u.l15 l.l15 q.l15 t.l15 ms mm g r.l15
+    × LaneSW16ZOk d.l16 u.l16 l.l16 q.l16 t.l16 ms mm g r.l16 × LaneSW16ZOk d.l17 u.l17 l.l17 q.l17 t.l17 ms mm g r.l17
+    × LaneSW16ZOk d.l18 u.l18 l.l18 q.l18 t.l18 ms mm g r.l18 × LaneSW16ZOk d.l19 u.l19 l.l19 q.l19 t.l19 ms mm g r.l19
+    × LaneSW16ZOk d.l20 u.l20 l.l20 q.l20 t.l20 ms mm g r.l20 × LaneSW16ZOk d.l21 u.l21 l.l21 q.l21 t.l21 ms mm g r.l21
+    × LaneSW16ZOk d.l22 u.l22 l.l22 q.l22 t.l22 ms mm g r.l22 × LaneSW16ZOk d.l23 u.l23 l.l23 q.l23 t.l23 ms mm g r.l23
+    × LaneSW16ZOk d.l24 u.l24 l.l24 q.l24 t.l24 ms mm g r.l24 × LaneSW16ZOk d.l25 u.l25 l.l25 q.l25 t.l25 ms mm g r.l25
+    × LaneSW16ZOk d.l26 u.l26 l.l26 q.l26 t.l26 ms mm g r.l26 × LaneSW16ZOk d.l27 u.l27 l.l27 q.l27 t.l27 ms mm g r.l27
+    × LaneSW16ZOk d.l28 u.l28 l.l28 q.l28 t.l28 ms mm g r.l28 × LaneSW16ZOk d.l29 u.l29 l.l29 q.l29 t.l29 ms mm g r.l29
+    × LaneSW16ZOk d.l30 u.l30 l.l30 q.l30 t.l30 ms mm g r.l30 × LaneSW16ZOk d.l31 u.l31 l.l31 q.l31 t.l31 ms mm g r.l31
+
+-- Safe u8 SW inputs guaranteeing zero byte wrap (enforced at runtime by `best < 255 - match_s`).
+abbrev pub SafeSW8Cell : (d u l ms mm g : ℕ) → Type 0
+SafeSW8Cell d u l ms mm g =
+    (d + ms < 256) × (u < 256) × (l < 256) × (ms + mm < 256) × (g < 256)
+
+abbrev pub LaneSW8Ok : (d u l q t ms mm g out : ℕ) → Type 0
+LaneSW8Ok d u l q t ms mm g out =
+    InU8 out × (pos out ≡ sw_cell (pos d) (pos u) (pos l) q t (pos ms) (difference 0 mm) (pos g))
+
+abbrev pub SafeSW8Diag : U8x64 → ℕ → Type 0
+SafeSW8Diag d ms =
+    (d.l0 + ms < 256) × (d.l1 + ms < 256) × (d.l2 + ms < 256) × (d.l3 + ms < 256)
+    × (d.l4 + ms < 256) × (d.l5 + ms < 256) × (d.l6 + ms < 256) × (d.l7 + ms < 256)
+    × (d.l8 + ms < 256) × (d.l9 + ms < 256) × (d.l10 + ms < 256) × (d.l11 + ms < 256)
+    × (d.l12 + ms < 256) × (d.l13 + ms < 256) × (d.l14 + ms < 256) × (d.l15 + ms < 256)
+    × (d.l16 + ms < 256) × (d.l17 + ms < 256) × (d.l18 + ms < 256) × (d.l19 + ms < 256)
+    × (d.l20 + ms < 256) × (d.l21 + ms < 256) × (d.l22 + ms < 256) × (d.l23 + ms < 256)
+    × (d.l24 + ms < 256) × (d.l25 + ms < 256) × (d.l26 + ms < 256) × (d.l27 + ms < 256)
+    × (d.l28 + ms < 256) × (d.l29 + ms < 256) × (d.l30 + ms < 256) × (d.l31 + ms < 256)
+    × (d.l32 + ms < 256) × (d.l33 + ms < 256) × (d.l34 + ms < 256) × (d.l35 + ms < 256)
+    × (d.l36 + ms < 256) × (d.l37 + ms < 256) × (d.l38 + ms < 256) × (d.l39 + ms < 256)
+    × (d.l40 + ms < 256) × (d.l41 + ms < 256) × (d.l42 + ms < 256) × (d.l43 + ms < 256)
+    × (d.l44 + ms < 256) × (d.l45 + ms < 256) × (d.l46 + ms < 256) × (d.l47 + ms < 256)
+    × (d.l48 + ms < 256) × (d.l49 + ms < 256) × (d.l50 + ms < 256) × (d.l51 + ms < 256)
+    × (d.l52 + ms < 256) × (d.l53 + ms < 256) × (d.l54 + ms < 256) × (d.l55 + ms < 256)
+    × (d.l56 + ms < 256) × (d.l57 + ms < 256) × (d.l58 + ms < 256) × (d.l59 + ms < 256)
+    × (d.l60 + ms < 256) × (d.l61 + ms < 256) × (d.l62 + ms < 256) × (d.l63 + ms < 256)
+
+abbrev pub All64SW8Ok : (d u l q t : U8x64) → (ms mm g : ℕ) → U8x64 → Type 0
+All64SW8Ok d u l q t ms mm g r =
+    LaneSW8Ok d.l0 u.l0 l.l0 q.l0 t.l0 ms mm g r.l0 × LaneSW8Ok d.l1 u.l1 l.l1 q.l1 t.l1 ms mm g r.l1
+    × LaneSW8Ok d.l2 u.l2 l.l2 q.l2 t.l2 ms mm g r.l2 × LaneSW8Ok d.l3 u.l3 l.l3 q.l3 t.l3 ms mm g r.l3
+    × LaneSW8Ok d.l4 u.l4 l.l4 q.l4 t.l4 ms mm g r.l4 × LaneSW8Ok d.l5 u.l5 l.l5 q.l5 t.l5 ms mm g r.l5
+    × LaneSW8Ok d.l6 u.l6 l.l6 q.l6 t.l6 ms mm g r.l6 × LaneSW8Ok d.l7 u.l7 l.l7 q.l7 t.l7 ms mm g r.l7
+    × LaneSW8Ok d.l8 u.l8 l.l8 q.l8 t.l8 ms mm g r.l8 × LaneSW8Ok d.l9 u.l9 l.l9 q.l9 t.l9 ms mm g r.l9
+    × LaneSW8Ok d.l10 u.l10 l.l10 q.l10 t.l10 ms mm g r.l10 × LaneSW8Ok d.l11 u.l11 l.l11 q.l11 t.l11 ms mm g r.l11
+    × LaneSW8Ok d.l12 u.l12 l.l12 q.l12 t.l12 ms mm g r.l12 × LaneSW8Ok d.l13 u.l13 l.l13 q.l13 t.l13 ms mm g r.l13
+    × LaneSW8Ok d.l14 u.l14 l.l14 q.l14 t.l14 ms mm g r.l14 × LaneSW8Ok d.l15 u.l15 l.l15 q.l15 t.l15 ms mm g r.l15
+    × LaneSW8Ok d.l16 u.l16 l.l16 q.l16 t.l16 ms mm g r.l16 × LaneSW8Ok d.l17 u.l17 l.l17 q.l17 t.l17 ms mm g r.l17
+    × LaneSW8Ok d.l18 u.l18 l.l18 q.l18 t.l18 ms mm g r.l18 × LaneSW8Ok d.l19 u.l19 l.l19 q.l19 t.l19 ms mm g r.l19
+    × LaneSW8Ok d.l20 u.l20 l.l20 q.l20 t.l20 ms mm g r.l20 × LaneSW8Ok d.l21 u.l21 l.l21 q.l21 t.l21 ms mm g r.l21
+    × LaneSW8Ok d.l22 u.l22 l.l22 q.l22 t.l22 ms mm g r.l22 × LaneSW8Ok d.l23 u.l23 l.l23 q.l23 t.l23 ms mm g r.l23
+    × LaneSW8Ok d.l24 u.l24 l.l24 q.l24 t.l24 ms mm g r.l24 × LaneSW8Ok d.l25 u.l25 l.l25 q.l25 t.l25 ms mm g r.l25
+    × LaneSW8Ok d.l26 u.l26 l.l26 q.l26 t.l26 ms mm g r.l26 × LaneSW8Ok d.l27 u.l27 l.l27 q.l27 t.l27 ms mm g r.l27
+    × LaneSW8Ok d.l28 u.l28 l.l28 q.l28 t.l28 ms mm g r.l28 × LaneSW8Ok d.l29 u.l29 l.l29 q.l29 t.l29 ms mm g r.l29
+    × LaneSW8Ok d.l30 u.l30 l.l30 q.l30 t.l30 ms mm g r.l30 × LaneSW8Ok d.l31 u.l31 l.l31 q.l31 t.l31 ms mm g r.l31
+    × LaneSW8Ok d.l32 u.l32 l.l32 q.l32 t.l32 ms mm g r.l32 × LaneSW8Ok d.l33 u.l33 l.l33 q.l33 t.l33 ms mm g r.l33
+    × LaneSW8Ok d.l34 u.l34 l.l34 q.l34 t.l34 ms mm g r.l34 × LaneSW8Ok d.l35 u.l35 l.l35 q.l35 t.l35 ms mm g r.l35
+    × LaneSW8Ok d.l36 u.l36 l.l36 q.l36 t.l36 ms mm g r.l36 × LaneSW8Ok d.l37 u.l37 l.l37 q.l37 t.l37 ms mm g r.l37
+    × LaneSW8Ok d.l38 u.l38 l.l38 q.l38 t.l38 ms mm g r.l38 × LaneSW8Ok d.l39 u.l39 l.l39 q.l39 t.l39 ms mm g r.l39
+    × LaneSW8Ok d.l40 u.l40 l.l40 q.l40 t.l40 ms mm g r.l40 × LaneSW8Ok d.l41 u.l41 l.l41 q.l41 t.l41 ms mm g r.l41
+    × LaneSW8Ok d.l42 u.l42 l.l42 q.l42 t.l42 ms mm g r.l42 × LaneSW8Ok d.l43 u.l43 l.l43 q.l43 t.l43 ms mm g r.l43
+    × LaneSW8Ok d.l44 u.l44 l.l44 q.l44 t.l44 ms mm g r.l44 × LaneSW8Ok d.l45 u.l45 l.l45 q.l45 t.l45 ms mm g r.l45
+    × LaneSW8Ok d.l46 u.l46 l.l46 q.l46 t.l46 ms mm g r.l46 × LaneSW8Ok d.l47 u.l47 l.l47 q.l47 t.l47 ms mm g r.l47
+    × LaneSW8Ok d.l48 u.l48 l.l48 q.l48 t.l48 ms mm g r.l48 × LaneSW8Ok d.l49 u.l49 l.l49 q.l49 t.l49 ms mm g r.l49
+    × LaneSW8Ok d.l50 u.l50 l.l50 q.l50 t.l50 ms mm g r.l50 × LaneSW8Ok d.l51 u.l51 l.l51 q.l51 t.l51 ms mm g r.l51
+    × LaneSW8Ok d.l52 u.l52 l.l52 q.l52 t.l52 ms mm g r.l52 × LaneSW8Ok d.l53 u.l53 l.l53 q.l53 t.l53 ms mm g r.l53
+    × LaneSW8Ok d.l54 u.l54 l.l54 q.l54 t.l54 ms mm g r.l54 × LaneSW8Ok d.l55 u.l55 l.l55 q.l55 t.l55 ms mm g r.l55
+    × LaneSW8Ok d.l56 u.l56 l.l56 q.l56 t.l56 ms mm g r.l56 × LaneSW8Ok d.l57 u.l57 l.l57 q.l57 t.l57 ms mm g r.l57
+    × LaneSW8Ok d.l58 u.l58 l.l58 q.l58 t.l58 ms mm g r.l58 × LaneSW8Ok d.l59 u.l59 l.l59 q.l59 t.l59 ms mm g r.l59
+    × LaneSW8Ok d.l60 u.l60 l.l60 q.l60 t.l60 ms mm g r.l60 × LaneSW8Ok d.l61 u.l61 l.l61 q.l61 t.l61 ms mm g r.l61
+    × LaneSW8Ok d.l62 u.l62 l.l62 q.l62 t.l62 ms mm g r.l62 × LaneSW8Ok d.l63 u.l63 l.l63 q.l63 t.l63 ms mm g r.l63
+
+-- Myers (1999) bit-vector encoding of unit-cost Levenshtein DP deltas in {-1, 0, +1}.
+abbrev pub int_min : ℤ → ℤ → ℤ
+int_min a b = cond (ltb_ℤ a b) a b
+
+abbrev pub bool_delta : Bool → Bool → ℤ
+bool_delta p m = cond p (pos 1) (cond m (negsuc 0) (pos 0))
+
+-- Levenshtein DP cell recurrence relative to D(i-1, j-1) = 0:
+--   D(i, j) = min(1 - eq, dv_in + 1, dh_in + 1).
+abbrev pub lev_cell : ℤ → ℤ → Bool → ℤ
+lev_cell dv dh eq = int_min (cond eq (pos 0) (pos 1)) (int_min (dv +ℤ pos 1) (dh +ℤ pos 1))
+
+-- Incoming horizontal delta at row `i`: +1 at row 0, and `(ph_{i-1}, mh_{i-1})` at row `i > 0`.
+abbrev pub in_ph_bit : ℕ → ℕ → Bool
+in_ph_bit _ zero = true
+in_ph_bit ph (suc j) = test_bit ph j
+
+abbrev pub in_mh_bit : ℕ → ℕ → Bool
+in_mh_bit _ zero = false
+in_mh_bit mh (suc j) = test_bit mh j
+
+-- Exact Levenshtein cell-delta equivalence at row `i` for Myers's 64-bit column update.
+abbrev pub MyersLevRow : (pv mv eq pv_n mv_n ph mh i : ℕ) → Type 0
+MyersLevRow pv mv eq pv_n mv_n ph mh i =
+    let dv_in = bool_delta (test_bit pv i) (test_bit mv i) in
+    let dh_in = bool_delta (in_ph_bit ph i) (in_mh_bit mh i) in
+    let cell = lev_cell dv_in dh_in (test_bit eq i) in
+    let dh_out = bool_delta (test_bit ph i) (test_bit mh i) in
+    let dv_out = bool_delta (test_bit pv_n i) (test_bit mv_n i) in
+    (dh_out ≡ cell -ℤ dv_in) × (dv_out ≡ cell -ℤ dh_in)
+
+-- 4-way DNA Peq selector specification for MSB-first bit-packed 2-bit text streams
+-- `(test_bit w0 63, test_bit w1 63)`.
+abbrev pub eq_select_spec : (p0 p1 p2 p3 w0 w1 : ℕ) → ℕ
+eq_select_spec p0 p1 p2 p3 w0 w1 =
+    cond (test_bit w1 63)
+      (cond (test_bit w0 63) p3 p2)
+      (cond (test_bit w0 63) p1 p0)
+
+abbrev pub All8EqSelectOk : (p0 p1 p2 p3 w0 w1 out : U64x8) → Type 0
+All8EqSelectOk p0 p1 p2 p3 w0 w1 r =
+    (r.l0 ≡ eq_select_spec p0.l0 p1.l0 p2.l0 p3.l0 w0.l0 w1.l0)
+    × (r.l1 ≡ eq_select_spec p0.l1 p1.l1 p2.l1 p3.l1 w0.l1 w1.l1)
+    × (r.l2 ≡ eq_select_spec p0.l2 p1.l2 p2.l2 p3.l2 w0.l2 w1.l2)
+    × (r.l3 ≡ eq_select_spec p0.l3 p1.l3 p2.l3 p3.l3 w0.l3 w1.l3)
+    × (r.l4 ≡ eq_select_spec p0.l4 p1.l4 p2.l4 p3.l4 w0.l4 w1.l4)
+    × (r.l5 ≡ eq_select_spec p0.l5 p1.l5 p2.l5 p3.l5 w0.l5 w1.l5)
+    × (r.l6 ≡ eq_select_spec p0.l6 p1.l6 p2.l6 p3.l6 w0.l6 w1.l6)
+    × (r.l7 ≡ eq_select_spec p0.l7 p1.l7 p2.l7 p3.l7 w0.l7 w1.l7)
+
+abbrev pub All8Disjoint : U64x8 → U64x8 → Type 0
+All8Disjoint pv mv =
+    (band_u64 pv.l0 mv.l0 ≡ 0) × (band_u64 pv.l1 mv.l1 ≡ 0)
+    × (band_u64 pv.l2 mv.l2 ≡ 0) × (band_u64 pv.l3 mv.l3 ≡ 0)
+    × (band_u64 pv.l4 mv.l4 ≡ 0) × (band_u64 pv.l5 mv.l5 ≡ 0)
+    × (band_u64 pv.l6 mv.l6 ≡ 0) × (band_u64 pv.l7 mv.l7 ≡ 0)
+
+-- Single-lane 64-row Myers advance specification:
+-- disjointness of vertical and horizontal deltas, 64-bit word range, exact
+-- row-63 Levenshtein score update (`pos sc' = pos sc + bool_delta ph_63 mh_63`
+-- whenever no underflow/overflow occurs), and Myers Theorem 1 on every row `i < 64`.
+abbrev pub MyersAdvanceLaneOk : (pv mv sc eq pv_n mv_n sc_n : ℕ) → Type 0
+MyersAdvanceLaneOk pv mv sc eq pv_n mv_n sc_n =
+    let xh = bor_u64 (bxor_u64 (add_u64_wrap (band_u64 eq pv) pv) pv) eq in
+    let ph = bor_u64 mv (bnot_u64 (bor_u64 xh pv)) in
+    let mh = band_u64 pv xh in
+    (band_u64 pv_n mv_n ≡ 0)
+    × (band_u64 ph mh ≡ 0)
+    × InU64 sc_n
+    × ((test_bit mh 63 ≡ true → 1 ≤ sc) → (sc + 1 < two64)
+       → pos sc_n ≡ pos sc +ℤ bool_delta (test_bit ph 63) (test_bit mh 63))
+    × ((i : ℕ) → i < 64 → MyersLevRow pv mv eq pv_n mv_n ph mh i)
+
+abbrev pub All8MyersAdvanceOk : (pv mv sc eq pv_n mv_n sc_n : U64x8) → Type 0
+All8MyersAdvanceOk pv mv sc eq pv_n mv_n sc_n =
+    MyersAdvanceLaneOk pv.l0 mv.l0 sc.l0 eq.l0 pv_n.l0 mv_n.l0 sc_n.l0
+    × MyersAdvanceLaneOk pv.l1 mv.l1 sc.l1 eq.l1 pv_n.l1 mv_n.l1 sc_n.l1
+    × MyersAdvanceLaneOk pv.l2 mv.l2 sc.l2 eq.l2 pv_n.l2 mv_n.l2 sc_n.l2
+    × MyersAdvanceLaneOk pv.l3 mv.l3 sc.l3 eq.l3 pv_n.l3 mv_n.l3 sc_n.l3
+    × MyersAdvanceLaneOk pv.l4 mv.l4 sc.l4 eq.l4 pv_n.l4 mv_n.l4 sc_n.l4
+    × MyersAdvanceLaneOk pv.l5 mv.l5 sc.l5 eq.l5 pv_n.l5 mv_n.l5 sc_n.l5
+    × MyersAdvanceLaneOk pv.l6 mv.l6 sc.l6 eq.l6 pv_n.l6 mv_n.l6 sc_n.l6
+    × MyersAdvanceLaneOk pv.l7 mv.l7 sc.l7 eq.l7 pv_n.l7 mv_n.l7 sc_n.l7

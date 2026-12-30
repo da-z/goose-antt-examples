@@ -1,0 +1,75 @@
+{
+  "name": "pme_electrostatics",
+  "entry": "main.goose",
+  "sources": [
+    "pme_core.goose"
+  ],
+  "spec-mounts": {
+    "PmeSpecs": "specs"
+  },
+  "spec-imports": [
+    "use PmeSpecs as specs",
+    "from GooseLogic.Floats use F32x16, Float, IsFinite, f32_neg",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use neg, 𝟘, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "pme_as_t",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.NonNegLarge x",
+      "ensures-antt": "specs.UnitInterval result",
+      "level": 0
+    },
+    {
+      "func": "pme_erfcx_poly",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.UnitInterval t",
+      "ensures-antt": "specs.ErfcxOut result",
+      "level": 0
+    },
+    {
+      "func": "pme_damping",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.UnitInterval ex2 × specs.ErfcxNonNeg erfcx × specs.SmallX x",
+      "ensures-antt": "specs.DampingOut result",
+      "level": 0
+    },
+    {
+      "func": "pme_elec_coeff",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.ChargeProd qq × specs.DampingOut g × specs.InvR inv_r × specs.InvR2 inv_r2",
+      "ensures-antt": "specs.ElecCoeffOut result",
+      "level": 0
+    },
+    {
+      "func": "pme_lj_coeff",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.LJParam c12 × specs.LJParam c6 × specs.LJInvR2 inv_r2",
+      "ensures-antt": "specs.LJCoeffOut result",
+      "level": 0
+    },
+    {
+      "func": "pme_cutoff_mask",
+      "file": "pme_core.goose",
+      "requires-antt": "IsFinite r2 × IsFinite rc2 × specs.ElecCoeffOut s",
+      "ensures-antt": "specs.ElecCoeffOut result × ((val rc2 ≤ val r2) → val result ≡ 𝟘)",
+      "level": 0
+    },
+    {
+      "func": "pme_pair_force",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.Coord dx × specs.Coord dy × specs.Coord dz × specs.ElecCoeffOut s",
+      "ensures-antt": "specs.ForceOut result.x × specs.ForceOut result.y × specs.ForceOut result.z × IsFinite (model.pme_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) s).x × IsFinite (model.pme_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) s).y × IsFinite (model.pme_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) s).z × (val (model.pme_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) s).x ≡ neg (val result.x)) × (val (model.pme_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) s).y ≡ neg (val result.y)) × (val (model.pme_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) s).z ≡ neg (val result.z))",
+      "level": 0
+    },
+    {
+      "func": "pme_elec_step16",
+      "file": "pme_core.goose",
+      "requires-antt": "specs.ChargeProd16 qq × specs.DampingOut16 g × specs.InvR16 inv_r × specs.InvR216 inv_r2",
+      "ensures-antt": "specs.ElecCoeffOut16 result × (result.l0 ≡ model.pme_elec_coeff qq.l0 g.l0 inv_r.l0 inv_r2.l0) × (result.l15 ≡ model.pme_elec_coeff qq.l15 g.l15 inv_r.l15 inv_r2.l15)",
+      "level": 0
+    }
+  ]
+}

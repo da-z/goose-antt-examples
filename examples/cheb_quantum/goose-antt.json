@@ -1,0 +1,60 @@
+{
+  "name": "cheb_quantum",
+  "entry": "main.goose",
+  "sources": ["cheb_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "ChebQuantumSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘",
+    "from std.Path use ◌≡◌",
+    "from ChebQuantumSpec use ValidWave, ValidUnit, ValidCoeff, ValidOut, ValidProb, ValidWave16, ValidOut16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "qm_ham_scale",
+      "requires-antt": "ValidWave h_val × ValidWave e_mid × ValidUnit inv_de",
+      "ensures-antt": "ValidOut result × (val h_val ≡ val e_mid → val result ≡ 𝟘)"
+    },
+    {
+      "func": "qm_laplacian_5pt",
+      "requires-antt": "ValidWave c × ValidWave l × ValidWave r × ValidWave d × ValidWave u",
+      "ensures-antt": "ValidOut result × (val l ≡ val c → val r ≡ val c → val d ≡ val c → val u ≡ val c → val result ≡ 𝟘)"
+    },
+    {
+      "func": "qm_cheb_step",
+      "requires-antt": "ValidWave h_cur × ValidWave t_prev",
+      "ensures-antt": "ValidOut result"
+    },
+    {
+      "func": "qm_bessel_accum",
+      "requires-antt": "ValidWave acc × ValidCoeff coeff × ValidWave tk",
+      "ensures-antt": "ValidOut result × (val coeff ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "func": "qm_phase_re",
+      "requires-antt": "ValidWave pr × ValidWave pi × ValidUnit cr × ValidUnit ci",
+      "ensures-antt": "ValidOut result"
+    },
+    {
+      "func": "qm_phase_im",
+      "requires-antt": "ValidWave pr × ValidWave pi × ValidUnit cr × ValidUnit ci",
+      "ensures-antt": "ValidOut result"
+    },
+    {
+      "func": "qm_prob_density",
+      "requires-antt": "ValidWave pr × ValidWave pi",
+      "ensures-antt": "ValidProb result"
+    },
+    {
+      "func": "qm_cheb_step16",
+      "requires-antt": "ValidWave16 h_cur × ValidWave16 t_prev",
+      "ensures-antt": "ValidOut16 result"
+    }
+  ]
+}

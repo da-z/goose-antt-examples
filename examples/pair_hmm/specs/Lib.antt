@@ -1,0 +1,117 @@
+-- Formal IEEE 754 binary32 & binary64 specifications for GATK HaplotypeCaller
+-- Pair-HMM Forward DP (16-wide f32 fast path + 8-wide f64 underflow fallback).
+-- Zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌^◌
+from GooseLogic.Floats use F32x16, F64x8, Float, IsFinite
+from RattleFloats.Value use val
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌//◌, ◌≤◌
+from std.Bool use Bool, false
+from std.Path use ◌≡◌
+
+-- Valid probability in `[0, 1]`.
+abbrev pub Prob : Float → Type 0
+Prob x = IsFinite x × (𝟘 ≤ val x) × (val x ≤ 𝟙)
+
+-- Binary32 state bound: `0 <= val x <= 2^k` (exact binary32 power of two for `k <= 127`).
+abbrev pub StateBound : ℕ → Float → Type 0
+StateBound k x = IsFinite x × (𝟘 ≤ val x) × (val x ≤ nat (2 ^ k))
+
+-- Input binary32 state in `[0, 2^120]` (matching GATK `INITIAL_CONSTANT_F32 = 2^120`).
+abbrev pub StateF32 : Float → Type 0
+StateF32 x = StateBound 120 x
+
+-- Output binary32 state in `[0, 2^122]` (strictly below `FLT_MAX`, zero NaN/Inf).
+abbrev pub StateOutF32 : Float → Type 0
+StateOutF32 x = StateBound 122 x
+
+-- Input binary64 state in `[0, 2^500]`, output in `[0, 2^502]` (strictly below `DBL_MAX`).
+abbrev pub StateF64 : Float → Type 0
+StateF64 x = StateBound 500 x
+
+abbrev pub StateOutF64 : Float → Type 0
+StateOutF64 x = StateBound 502 x
+
+-- Valid GATK 3-way match transitions `(mm, im, dm)` (each in `[0, 1]`).
+abbrev pub MatchTrans : Float → Float → Float → Type 0
+MatchTrans mm im dm = Prob mm × Prob im × Prob dm
+
+-- Valid GATK 2-way gap transitions `(a, b)` (each in `[0, 1]`).
+abbrev pub GapTrans : Float → Float → Type 0
+GapTrans a b = Prob a × Prob b
+
+-- Underflow-free normal threshold for `f32`: `2^-93` (`~1.01e-28`, 33 binades above `2^-126`).
+abbrev pub F32_MIN_ACC : ℚ
+F32_MIN_ACC = 1 // (2 ^ 93)
+
+-- 16-lane `f32[16]` lane-wise predicate helpers.
+abbrev pub Prob16 : F32x16 → Type 0
+Prob16 v =
+    Prob v.l0 × Prob v.l1 × Prob v.l2 × Prob v.l3
+    × Prob v.l4 × Prob v.l5 × Prob v.l6 × Prob v.l7
+    × Prob v.l8 × Prob v.l9 × Prob v.l10 × Prob v.l11
+    × Prob v.l12 × Prob v.l13 × Prob v.l14 × Prob v.l15
+
+abbrev pub State16 : F32x16 → Type 0
+State16 v =
+    StateF32 v.l0 × StateF32 v.l1 × StateF32 v.l2 × StateF32 v.l3
+    × StateF32 v.l4 × StateF32 v.l5 × StateF32 v.l6 × StateF32 v.l7
+    × StateF32 v.l8 × StateF32 v.l9 × StateF32 v.l10 × StateF32 v.l11
+    × StateF32 v.l12 × StateF32 v.l13 × StateF32 v.l14 × StateF32 v.l15
+
+abbrev pub StateOut16 : F32x16 → Type 0
+StateOut16 v =
+    StateOutF32 v.l0 × StateOutF32 v.l1 × StateOutF32 v.l2 × StateOutF32 v.l3
+    × StateOutF32 v.l4 × StateOutF32 v.l5 × StateOutF32 v.l6 × StateOutF32 v.l7
+    × StateOutF32 v.l8 × StateOutF32 v.l9 × StateOutF32 v.l10 × StateOutF32 v.l11
+    × StateOutF32 v.l12 × StateOutF32 v.l13 × StateOutF32 v.l14 × StateOutF32 v.l15
+
+abbrev pub MatchTrans16 : F32x16 → F32x16 → F32x16 → Type 0
+MatchTrans16 mm im dm =
+    MatchTrans mm.l0 im.l0 dm.l0 × MatchTrans mm.l1 im.l1 dm.l1
+    × MatchTrans mm.l2 im.l2 dm.l2 × MatchTrans mm.l3 im.l3 dm.l3
+    × MatchTrans mm.l4 im.l4 dm.l4 × MatchTrans mm.l5 im.l5 dm.l5
+    × MatchTrans mm.l6 im.l6 dm.l6 × MatchTrans mm.l7 im.l7 dm.l7
+    × MatchTrans mm.l8 im.l8 dm.l8 × MatchTrans mm.l9 im.l9 dm.l9
+    × MatchTrans mm.l10 im.l10 dm.l10 × MatchTrans mm.l11 im.l11 dm.l11
+    × MatchTrans mm.l12 im.l12 dm.l12 × MatchTrans mm.l13 im.l13 dm.l13
+    × MatchTrans mm.l14 im.l14 dm.l14 × MatchTrans mm.l15 im.l15 dm.l15
+
+abbrev pub GapTrans16 : F32x16 → F32x16 → Type 0
+GapTrans16 a b =
+    GapTrans a.l0 b.l0 × GapTrans a.l1 b.l1 × GapTrans a.l2 b.l2 × GapTrans a.l3 b.l3
+    × GapTrans a.l4 b.l4 × GapTrans a.l5 b.l5 × GapTrans a.l6 b.l6 × GapTrans a.l7 b.l7
+    × GapTrans a.l8 b.l8 × GapTrans a.l9 b.l9 × GapTrans a.l10 b.l10 × GapTrans a.l11 b.l11
+    × GapTrans a.l12 b.l12 × GapTrans a.l13 b.l13 × GapTrans a.l14 b.l14 × GapTrans a.l15 b.l15
+
+-- 8-lane `f64[8]` lane-wise predicate helpers.
+abbrev pub Prob8 : F64x8 → Type 0
+Prob8 v =
+    Prob v.l0 × Prob v.l1 × Prob v.l2 × Prob v.l3
+    × Prob v.l4 × Prob v.l5 × Prob v.l6 × Prob v.l7
+
+abbrev pub State8 : F64x8 → Type 0
+State8 v =
+    StateF64 v.l0 × StateF64 v.l1 × StateF64 v.l2 × StateF64 v.l3
+    × StateF64 v.l4 × StateF64 v.l5 × StateF64 v.l6 × StateF64 v.l7
+
+abbrev pub StateOut8 : F64x8 → Type 0
+StateOut8 v =
+    StateOutF64 v.l0 × StateOutF64 v.l1 × StateOutF64 v.l2 × StateOutF64 v.l3
+    × StateOutF64 v.l4 × StateOutF64 v.l5 × StateOutF64 v.l6 × StateOutF64 v.l7
+
+abbrev pub MatchTrans8 : F64x8 → F64x8 → F64x8 → Type 0
+MatchTrans8 mm im dm =
+    MatchTrans mm.l0 im.l0 dm.l0 × MatchTrans mm.l1 im.l1 dm.l1
+    × MatchTrans mm.l2 im.l2 dm.l2 × MatchTrans mm.l3 im.l3 dm.l3
+    × MatchTrans mm.l4 im.l4 dm.l4 × MatchTrans mm.l5 im.l5 dm.l5
+    × MatchTrans mm.l6 im.l6 dm.l6 × MatchTrans mm.l7 im.l7 dm.l7
+
+abbrev pub GapTrans8 : F64x8 → F64x8 → Type 0
+GapTrans8 a b =
+    GapTrans a.l0 b.l0 × GapTrans a.l1 b.l1 × GapTrans a.l2 b.l2 × GapTrans a.l3 b.l3
+    × GapTrans a.l4 b.l4 × GapTrans a.l5 b.l5 × GapTrans a.l6 b.l6 × GapTrans a.l7 b.l7
+
+-- Exact acceptance guarantee: if `needs_f64` returns `false`, `acc` is strictly in normal `binary32` range.
+abbrev pub UnderflowFreeAccept : Float → Bool → Type 0
+UnderflowFreeAccept acc b = (b ≡ false) → F32_MIN_ACC ≤ val acc

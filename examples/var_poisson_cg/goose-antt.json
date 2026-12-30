@@ -1,0 +1,60 @@
+{
+  "name": "var_poisson_cg",
+  "entry": "main.goose",
+  "sources": ["cg_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "VarPoissonCgSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘",
+    "from std.Path use ◌≡◌",
+    "from VarPoissonCgSpec use ValidField, ValidCoeff, ValidRawCoeff, ValidFlux, ValidPosDenom, ValidNonNeg, ValidRatio, ValidScalar, ValidOut, ValidInvDiag, ValidSq, ValidField16, ValidScalar16, ValidOut16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "cg_coeff_clamp",
+      "requires-antt": "ValidRawCoeff a_val",
+      "ensures-antt": "ValidCoeff result"
+    },
+    {
+      "func": "cg_div_flux",
+      "requires-antt": "ValidCoeff a_face × ValidField u_nbr × ValidField u_cur",
+      "ensures-antt": "ValidFlux result × (val u_nbr ≡ val u_cur → val result ≡ 𝟘)"
+    },
+    {
+      "func": "cg_alpha_safe",
+      "requires-antt": "ValidNonNeg rz × ValidPosDenom p_ap",
+      "ensures-antt": "ValidRatio result"
+    },
+    {
+      "func": "cg_beta_safe",
+      "requires-antt": "ValidNonNeg rz_new × ValidPosDenom rz_old",
+      "ensures-antt": "ValidRatio result"
+    },
+    {
+      "func": "cg_axpy",
+      "requires-antt": "ValidField y × ValidScalar a × ValidField x",
+      "ensures-antt": "ValidOut result × (val a ≡ 𝟘 → val result ≡ val y)"
+    },
+    {
+      "func": "cg_jacobi_precond",
+      "requires-antt": "ValidField r × ValidInvDiag inv_diag",
+      "ensures-antt": "ValidOut result × (val r ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "cg_res_sq",
+      "requires-antt": "ValidField r",
+      "ensures-antt": "ValidSq result"
+    },
+    {
+      "func": "cg_axpy16",
+      "requires-antt": "ValidField16 y × ValidScalar16 a × ValidField16 x",
+      "ensures-antt": "ValidOut16 result"
+    }
+  ]
+}

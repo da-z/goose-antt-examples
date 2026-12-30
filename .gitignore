@@ -1,0 +1,10 @@
+.goose-antt/
+.ruff_cache/
+**/proofs/antt-project.json
+__pycache__/
+*.py[cod]
+bin/antt
+bin/antt-core
+bin/goose
+bin/goose-antt.bin
+bin/goose-bench

@@ -1,0 +1,28 @@
+-- 3D Tumor Microenvironment Reaction-Diffusion PDE specifications (zero axioms).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi)
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = InRange 𝟘 𝟙 x
+
+abbrev pub ValidCfl : Float → Type 0
+ValidCfl r = InRange 𝟘 (1 // 8) r
+
+abbrev pub ValidRate : Float → Type 0
+ValidRate k = InRange 𝟘 (1 // 2) k
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub UnitF32_16 : F32x16 → Type 0
+UnitF32_16 v = All16 UnitF32 v

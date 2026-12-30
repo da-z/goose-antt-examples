@@ -1,0 +1,62 @@
+{
+  "name": "mri_cs",
+  "entry": "main.goose",
+  "sources": ["mri_core.goose", "main.goose"],
+  "spec-mounts": { "MriCsSpec": "specs" },
+  "spec-imports": [
+    "from MriCsSpec use InRange, UnitF32, ValidSig, ValidTau, AllValidSig16, AllThreshEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use neg, 𝟘, 𝟙, ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "mri_core.goose",
+      "func": "mri_soft_thresh",
+      "requires-antt": "ValidSig x × ValidTau tau",
+      "ensures-antt": "ValidSig result × ((neg (val tau) ≤ val x) → (val x ≤ val tau) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_haar_lo",
+      "requires-antt": "ValidSig a × ValidSig b",
+      "ensures-antt": "InRange (neg (128 // 1)) (128 // 1) result"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_haar_hi",
+      "requires-antt": "ValidSig a × ValidSig b",
+      "ensures-antt": "InRange (neg (128 // 1)) (128 // 1) result × ((val a ≡ val b) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_dc_step",
+      "requires-antt": "ValidSig x × ValidSig y_k × UnitF32 alpha",
+      "ensures-antt": "InRange (neg (128 // 1)) (128 // 1) result × ((val alpha ≡ 𝟘) → (val result ≡ val x)) × ((val alpha ≡ 𝟙) → (val result ≡ val y_k))"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_nesterov_extrap",
+      "requires-antt": "ValidSig x_new × ValidSig x_old × UnitF32 beta",
+      "ensures-antt": "InRange (neg (256 // 1)) (256 // 1) result × ((val beta ≡ 𝟘) → (val result ≡ val x_new)) × ((val x_new ≡ val x_old) → (val result ≡ val x_new))"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_tv_step",
+      "requires-antt": "ValidSig u × ValidSig div_p × UnitF32 lam",
+      "ensures-antt": "InRange (neg (128 // 1)) (128 // 1) result × ((val div_p ≡ 𝟘) → (val result ≡ val u))"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_mag_clamp",
+      "requires-antt": "InRange (neg (256 // 1)) (256 // 1) x",
+      "ensures-antt": "InRange 𝟘 (64 // 1) result"
+    },
+    {
+      "file": "mri_core.goose",
+      "func": "mri_soft_thresh16",
+      "requires-antt": "AllValidSig16 x × ValidTau tau",
+      "ensures-antt": "AllValidSig16 result × AllThreshEq16 model.mri_soft_thresh x tau result"
+    }
+  ]
+}

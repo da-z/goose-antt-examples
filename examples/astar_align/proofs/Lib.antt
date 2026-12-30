@@ -1,0 +1,313 @@
+-- Zero-axiom AnTT proofs for `examples/astar_align`:
+-- Exact A* seed-heuristic pairwise alignment (`astar_gap_h`, `astar_combine_h`,
+-- `astar_f_score`, `astar_prune_ok`, `astar_goal_f`, `astar_diag_reach`,
+-- `astar_seed_next_h`, `astar_gap_h16`) and all 8 non-vacuity witnesses.
+
+from GooseLogic.Vectors use I32x16
+from GooseLogic.Words use add_i32_wrap, sub_i32_wrap, wrap_i32_id
+from RattleIntegers.Integer use eqb_ℤ, leb_ℤ, ltb_ℤ, neg_ℤ, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use
+    eq_of_parts, negative_part-add, negative_part-neg, positive_part-add, positive_part-neg
+from native.Bool use leb-eq-false_iff, leb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use AstarSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Integer order, max, and no-overflow i32 helpers
+
+z_le_refl : (x : ℤ) → x ≤ℤ x
+z_le_refl x = record { by_parts = omega }
+
+z_le_of_leb_true : (x y : ℤ) → leb_ℤ x y ≡ true → x ≤ℤ y
+z_le_of_leb_true x y e = record { by_parts = (leb-eq-true_iff _ _).0 e }
+
+z_le_of_leb_false : (x y : ℤ) → leb_ℤ x y ≡ false → y ≤ℤ x
+z_le_of_leb_false x y e = record { by_parts = omega only ((leb-eq-false_iff _ _).0 e) }
+
+z_lt_of_ltb_true : (x y : ℤ) → ltb_ℤ x y ≡ true → x <ℤ y
+z_lt_of_ltb_true x y e = record { by_parts = (ltb-eq-true_iff _ _).0 e }
+
+z_le_of_ltb_false : (x y : ℤ) → ltb_ℤ x y ≡ false → y ≤ℤ x
+z_le_of_ltb_false x y e = record { by_parts = (ltb-eq-false_iff _ _).0 e }
+
+z_max_ge : (a b : ℤ) → let m = cond (leb_ℤ b a) a b in (a ≤ℤ m) × (b ≤ℤ m)
+z_max_ge a b = go (leb_ℤ b a) refl
+  where
+    go : (c : Bool) → c ≡ leb_ℤ b a → (a ≤ℤ cond c a b) × (b ≤ℤ cond c a b)
+    go true e = (z_le_refl a, z_le_of_leb_true b a (sym e))
+    go false e = (z_le_of_leb_false b a (sym e), z_le_refl b)
+
+z_max_range : (lo hi a b : ℤ)
+    → specs.InI32Range lo hi a → specs.InI32Range lo hi b
+    → specs.InI32Range lo hi (cond (leb_ℤ b a) a b)
+z_max_range lo hi a b ha hb = go (leb_ℤ b a)
+  where
+    go : (c : Bool) → specs.InI32Range lo hi (cond c a b)
+    go true = ha
+    go false = hb
+
+z_add_zero_right : (x : ℤ) → x +ℤ pos 0 ≡ x
+z_add_zero_right x =
+    eq_of_parts (x +ℤ pos 0) x
+      (omega only (positive_part-add x (pos 0), negative_part-add x (pos 0)))
+
+z_sub_self : (x : ℤ) → x -ℤ x ≡ pos 0
+z_sub_self x =
+    eq_of_parts (x -ℤ x) (pos 0)
+      (omega only (
+        positive_part-add x (neg_ℤ x), negative_part-add x (neg_ℤ x),
+        positive_part-neg x, negative_part-neg x))
+
+valid_pos0 : specs.ValidLen (pos 0)
+valid_pos0 = (z_le_refl (pos 0), record { by_parts = omega })
+
+valid_pos1 : specs.ValidLen (pos 1)
+valid_pos1 = (record { by_parts = omega }, record { by_parts = omega })
+
+valid_flag0 : specs.ValidFlag (pos 0)
+valid_flag0 = (z_le_refl (pos 0), record { by_parts = omega })
+
+add_i32_valid : (a b : ℤ) → specs.ValidLen a → specs.ValidLen b → add_i32_wrap a b ≡ a +ℤ b
+add_i32_valid a b (alo, ahi) (blo, bhi) =
+    wrap_i32_id (a +ℤ b)
+      (record { by_parts = omega only (alo.by_parts, blo.by_parts, positive_part-add a b, negative_part-add a b) },
+       record { by_parts = omega only (ahi.by_parts, bhi.by_parts, positive_part-add a b, negative_part-add a b) })
+
+sub_i32_valid : (a b : ℤ) → specs.ValidLen a → specs.ValidLen b → sub_i32_wrap a b ≡ a -ℤ b
+sub_i32_valid a b (alo, ahi) (blo, bhi) =
+    wrap_i32_id (a -ℤ b)
+      (record {
+         by_parts = omega only (
+           alo.by_parts, bhi.by_parts,
+           positive_part-add a (neg_ℤ b), negative_part-add a (neg_ℤ b),
+           positive_part-neg b, negative_part-neg b)
+       },
+       record {
+         by_parts = omega only (
+           ahi.by_parts, blo.by_parts,
+           positive_part-add a (neg_ℤ b), negative_part-add a (neg_ℤ b),
+           positive_part-neg b, negative_part-neg b)
+       })
+
+-- ---- 1. Gap heuristic `astar_gap_h`
+
+gap_sub_props : (x y : ℤ) → specs.ValidLen x → specs.ValidLen y → y ≤ℤ x
+    → let d = x -ℤ y in
+      specs.ValidLen d × (x ≡ y → d ≡ pos 0) × (x -ℤ y ≤ℤ d) × (y -ℤ x ≤ℤ d)
+gap_sub_props x y (_, xhi) (ylo, _) hyx =
+    ((record {
+        by_parts = omega only (
+          hyx.by_parts,
+          positive_part-add x (neg_ℤ y), negative_part-add x (neg_ℤ y),
+          positive_part-neg y, negative_part-neg y)
+      },
+      record {
+        by_parts = omega only (
+          xhi.by_parts, ylo.by_parts,
+          positive_part-add x (neg_ℤ y), negative_part-add x (neg_ℤ y),
+          positive_part-neg y, negative_part-neg y)
+      }),
+     λ heq. subst (λ z. z -ℤ y ≡ pos 0) (sym heq) (z_sub_self y),
+     z_le_refl (x -ℤ y),
+     record {
+       by_parts = omega only (
+         hyx.by_parts,
+         positive_part-add x (neg_ℤ y), negative_part-add x (neg_ℤ y),
+         positive_part-add y (neg_ℤ x), negative_part-add y (neg_ℤ x),
+         positive_part-neg x, negative_part-neg x,
+         positive_part-neg y, negative_part-neg y)
+     })
+
+pub astar_gap_h_proof : needs.astar_gap_h-goal
+unfolding model.astar_gap_h
+astar_gap_h_proof rem_a rem_b (ha, hb) = go (leb_ℤ rem_b rem_a) refl
+  where
+    P : ℤ → Type 0
+    P r = specs.ValidLen r × (rem_a ≡ rem_b → r ≡ pos 0)
+        × (rem_a -ℤ rem_b ≤ℤ r) × (rem_b -ℤ rem_a ≤ℤ r)
+    go : (c : Bool) → c ≡ leb_ℤ rem_b rem_a
+        → P (cond c (sub_i32_wrap rem_a rem_b) (sub_i32_wrap rem_b rem_a))
+    go true e =
+        let hwrap = sub_i32_valid rem_a rem_b ha hb in
+        subst P (sym hwrap)
+          (gap_sub_props rem_a rem_b ha hb (z_le_of_leb_true rem_b rem_a (sym e)))
+    go false e =
+        let hwrap = sub_i32_valid rem_b rem_a hb ha in
+        let (hv, hz, hba, hab) =
+            gap_sub_props rem_b rem_a hb ha (z_le_of_leb_false rem_b rem_a (sym e)) in
+        subst P (sym hwrap) (hv, λ heq. hz (sym heq), hab, hba)
+
+-- ---- 2. Admissible heuristic combination `astar_combine_h`
+
+pub astar_combine_h_proof : needs.astar_combine_h-goal
+unfolding model.astar_combine_h
+astar_combine_h_proof h_seed h_gap (hs, hg) =
+    let (h1, h2) = z_max_ge h_seed h_gap in
+    (z_max_range (pos 0) (pos 65536) h_seed h_gap hs hg, h1, h2)
+
+-- ---- 3. A* f-score `astar_f_score`
+
+pub astar_f_score_proof : needs.astar_f_score-goal
+unfolding model.astar_f_score
+astar_f_score_proof g h (hg, hh) =
+    let hwrap : add_i32_wrap g h ≡ g +ℤ h = add_i32_valid g h hg hh in
+    subst (λ r. specs.InI32Range (pos 0) (pos 131072) r × (g ≤ℤ r) × (h ≤ℤ r)) (sym hwrap)
+      ((record { by_parts = omega only (hg.0.by_parts, hh.0.by_parts, positive_part-add g h, negative_part-add g h) },
+        record { by_parts = omega only (hg.1.by_parts, hh.1.by_parts, positive_part-add g h, negative_part-add g h) }),
+       record { by_parts = omega only (hh.0.by_parts, positive_part-add g h, negative_part-add g h) },
+       record { by_parts = omega only (hg.0.by_parts, positive_part-add g h, negative_part-add g h) })
+
+-- ---- 4. Exact branch-and-bound pruning `astar_prune_ok`
+
+pub astar_prune_ok_proof : needs.astar_prune_ok-goal
+unfolding model.astar_prune_ok
+astar_prune_ok_proof g h best_d (hg, hh, _) e =
+    subst (λ r. best_d ≤ℤ r) (add_i32_valid g h hg hh)
+      (z_le_of_leb_true best_d (add_i32_wrap g h) e)
+
+-- ---- 5. Goal f-score `astar_goal_f`
+
+pub astar_goal_f_proof : needs.astar_goal_f-goal
+unfolding model.astar_goal_f model.astar_gap_h model.astar_f_score
+astar_goal_f_proof g rem_a rem_b (hg, ha, hb) =
+    let h = model.astar_gap_h rem_a rem_b in
+    let (hvalid, hzero, _, _) = astar_gap_h_proof rem_a rem_b (ha, hb) in
+    let (_, hg_le, _) = astar_f_score_proof g h (hg, hvalid) in
+    let hwrap : add_i32_wrap g h ≡ g +ℤ h = add_i32_valid g h hg hvalid in
+    (λ ea eb. hwrap ∙ ap (λ x. g +ℤ x) (hzero (ea ∙ sym eb)) ∙ z_add_zero_right g,
+     hg_le)
+
+-- ---- 6. Diagonal furthest-reach update `astar_diag_reach`
+
+pub astar_diag_reach_proof : needs.astar_diag_reach-goal
+unfolding model.astar_diag_reach
+astar_diag_reach_proof cur_far cand_far (hcur, hcand) =
+    let (h1, h2) = z_max_ge cand_far cur_far in
+    (z_max_range (pos 0) (pos 65536) cand_far cur_far hcand hcur, h2, h1)
+
+-- ---- 7. Seed-heuristic step `astar_seed_next_h`
+
+pub astar_seed_next_h_proof : needs.astar_seed_next_h-goal
+unfolding model.astar_seed_next_h
+astar_seed_next_h_proof cur_h matched (hcur, _) = go_eq (eqb_ℤ matched (pos 0))
+  where
+    P : ℤ → Type 0
+    P r = specs.ValidLen r × (r ≤ℤ cur_h) × (cur_h ≤ℤ (r +ℤ pos 1))
+    go_lt : (c : Bool) → c ≡ ltb_ℤ (pos 0) cur_h
+        → P (cond c (sub_i32_wrap cur_h (pos 1)) (pos 0))
+    go_lt true e =
+        let hlt = z_lt_of_ltb_true (pos 0) cur_h (sym e) in
+        let hwrap = sub_i32_valid cur_h (pos 1) hcur valid_pos1 in
+        subst P (sym hwrap)
+          ((record {
+              by_parts = omega only (
+                hlt.by_parts,
+                positive_part-add cur_h (neg_ℤ (pos 1)),
+                negative_part-add cur_h (neg_ℤ (pos 1)),
+                positive_part-neg (pos 1), negative_part-neg (pos 1))
+            },
+            record {
+              by_parts = omega only (
+                hcur.1.by_parts,
+                positive_part-add cur_h (neg_ℤ (pos 1)),
+                negative_part-add cur_h (neg_ℤ (pos 1)),
+                positive_part-neg (pos 1), negative_part-neg (pos 1))
+            }),
+           record {
+             by_parts = omega only (
+               positive_part-add cur_h (neg_ℤ (pos 1)),
+               negative_part-add cur_h (neg_ℤ (pos 1)),
+               positive_part-neg (pos 1), negative_part-neg (pos 1))
+           },
+           record {
+             by_parts = omega only (
+               positive_part-add cur_h (neg_ℤ (pos 1)),
+               negative_part-add cur_h (neg_ℤ (pos 1)),
+               positive_part-neg (pos 1), negative_part-neg (pos 1),
+               positive_part-add (cur_h -ℤ pos 1) (pos 1),
+               negative_part-add (cur_h -ℤ pos 1) (pos 1))
+           })
+    go_lt false e =
+        let hle = z_le_of_ltb_false (pos 0) cur_h (sym e) in
+        (valid_pos0,
+         hcur.0,
+         record {
+           by_parts = omega only (
+             hle.by_parts,
+             positive_part-add (pos 0) (pos 1),
+             negative_part-add (pos 0) (pos 1))
+         })
+    go_eq : (c : Bool)
+        → P (cond c (cond (ltb_ℤ (pos 0) cur_h) (sub_i32_wrap cur_h (pos 1)) (pos 0)) cur_h)
+    go_eq true = go_lt (ltb_ℤ (pos 0) cur_h) refl
+    go_eq false =
+        (hcur,
+         z_le_refl cur_h,
+         record { by_parts = omega only (positive_part-add cur_h (pos 1), negative_part-add cur_h (pos 1)) })
+
+-- ---- 8. 16-lane SIMD gap heuristic `astar_gap_h16` (reuses `astar_gap_h_proof`)
+
+gap_h_lane : (a b : ℤ) → specs.ValidLen a → specs.ValidLen b → specs.ValidLen (model.astar_gap_h a b)
+gap_h_lane a b ha hb = (astar_gap_h_proof a b (ha, hb)).0
+
+pub astar_gap_h16_proof : needs.astar_gap_h16-goal
+unfolding model.astar_gap_h16 model.astar_gap_h
+astar_gap_h16_proof rem_a rem_b (ha, hb) =
+    (gap_h_lane rem_a.l0 rem_b.l0 ha.0 hb.0,
+     gap_h_lane rem_a.l1 rem_b.l1 ha.1 hb.1,
+     gap_h_lane rem_a.l2 rem_b.l2 ha.2 hb.2,
+     gap_h_lane rem_a.l3 rem_b.l3 ha.3 hb.3,
+     gap_h_lane rem_a.l4 rem_b.l4 ha.4 hb.4,
+     gap_h_lane rem_a.l5 rem_b.l5 ha.5 hb.5,
+     gap_h_lane rem_a.l6 rem_b.l6 ha.6 hb.6,
+     gap_h_lane rem_a.l7 rem_b.l7 ha.7 hb.7,
+     gap_h_lane rem_a.l8 rem_b.l8 ha.8 hb.8,
+     gap_h_lane rem_a.l9 rem_b.l9 ha.9 hb.9,
+     gap_h_lane rem_a.l10 rem_b.l10 ha.10 hb.10,
+     gap_h_lane rem_a.l11 rem_b.l11 ha.11 hb.11,
+     gap_h_lane rem_a.l12 rem_b.l12 ha.12 hb.12,
+     gap_h_lane rem_a.l13 rem_b.l13 ha.13 hb.13,
+     gap_h_lane rem_a.l14 rem_b.l14 ha.14 hb.14,
+     gap_h_lane rem_a.l15 rem_b.l15 ha.15 hb.15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+zero16 : I32x16
+zero16 = record {
+  l0 = pos 0; l1 = pos 0; l2 = pos 0; l3 = pos 0;
+  l4 = pos 0; l5 = pos 0; l6 = pos 0; l7 = pos 0;
+  l8 = pos 0; l9 = pos 0; l10 = pos 0; l11 = pos 0;
+  l12 = pos 0; l13 = pos 0; l14 = pos 0; l15 = pos 0
+}
+
+valid_len16_zero : specs.ValidLen16 zero16
+unfolding zero16
+valid_len16_zero =
+    (valid_pos0, valid_pos0, valid_pos0, valid_pos0,
+     valid_pos0, valid_pos0, valid_pos0, valid_pos0,
+     valid_pos0, valid_pos0, valid_pos0, valid_pos0,
+     valid_pos0, valid_pos0, valid_pos0, valid_pos0)
+
+-- ---- Package all verified obligations
+
+pub verified : needs.AllVerified
+verified = record {
+  astar_gap_h_ok = astar_gap_h_proof;
+  astar_gap_h_inhabited = (pos 0, pos 0, (valid_pos0, valid_pos0));
+  astar_combine_h_ok = astar_combine_h_proof;
+  astar_combine_h_inhabited = (pos 0, pos 0, (valid_pos0, valid_pos0));
+  astar_f_score_ok = astar_f_score_proof;
+  astar_f_score_inhabited = (pos 0, pos 0, (valid_pos0, valid_pos0));
+  astar_prune_ok_ok = astar_prune_ok_proof;
+  astar_prune_ok_inhabited = (pos 0, pos 0, pos 0, (valid_pos0, valid_pos0, valid_pos0));
+  astar_goal_f_ok = astar_goal_f_proof;
+  astar_goal_f_inhabited = (pos 0, pos 0, pos 0, (valid_pos0, valid_pos0, valid_pos0));
+  astar_diag_reach_ok = astar_diag_reach_proof;
+  astar_diag_reach_inhabited = (pos 0, pos 0, (valid_pos0, valid_pos0));
+  astar_seed_next_h_ok = astar_seed_next_h_proof;
+  astar_seed_next_h_inhabited = (pos 0, pos 0, (valid_pos0, valid_flag0));
+  astar_gap_h16_ok = astar_gap_h16_proof;
+  astar_gap_h16_inhabited = (zero16, zero16, (valid_len16_zero, valid_len16_zero))
+}

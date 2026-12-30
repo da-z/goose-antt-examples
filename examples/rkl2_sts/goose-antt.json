@@ -1,0 +1,63 @@
+{
+  "name": "rkl2_sts",
+  "entry": "main.goose",
+  "sources": ["rkl2_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "Rkl2StsSpec": "specs"
+  },
+  "spec-imports": [
+    "from GooseLogic.Floats use F32x16, Float, IsFinite",
+    "from GooseLogic.Proofs use F32InRange",
+    "from RattleFloats.Value use val",
+    "from Rkl2StsSpec use ValidStage, ValidUnit, ValidField, ValidLap, ValidMu, ValidNu, ValidMuDt, ValidGammaDt, ValidDtSuper, ValidDtExp, ValidRate, ValidField16, ValidLap16, ValidStageOut, ValidStageOut16",
+    "from reals.Rational.Rat use neg, ℚ, 𝟘, ◌*◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "rkl2_b_coeff",
+      "requires-antt": "ValidStage j",
+      "ensures-antt": "F32InRange (1 // 4) (1 // 2) result"
+    },
+    {
+      "func": "rkl2_w1",
+      "requires-antt": "ValidStage s",
+      "ensures-antt": "F32InRange 𝟘 (1 // 1) result"
+    },
+    {
+      "func": "rkl2_super_cfl_ok",
+      "requires-antt": "ValidDtSuper dt_super × ValidDtExp dt_exp × ValidStage s",
+      "ensures-antt": "result ≡ true → val dt_super ≤ (1040 // 1) * val dt_exp"
+    },
+    {
+      "func": "rkl2_laplacian_7pt",
+      "requires-antt": "ValidUnit uc × ValidUnit xm × ValidUnit xp × ValidUnit ym × ValidUnit yp × ValidUnit zm × ValidUnit zp",
+      "ensures-antt": "F32InRange (neg (8 // 1)) (8 // 1) result × (val xm ≡ val uc → val xp ≡ val uc → val ym ≡ val uc → val yp ≡ val uc → val zm ≡ val uc → val zp ≡ val uc → val result ≡ 𝟘)"
+    },
+    {
+      "func": "rkl2_stage1_step",
+      "requires-antt": "ValidField y0 × ValidLap f0 × ValidMuDt mu_t1_dt",
+      "ensures-antt": "F32InRange (neg (12 // 1)) (12 // 1) result × (val f0 ≡ 𝟘 → val result ≡ val y0)"
+    },
+    {
+      "func": "rkl2_stage_step",
+      "requires-antt": "ValidField y_prev × ValidField y_prev2 × ValidField y0 × ValidLap f_prev × ValidLap f0 × ValidMu mu × ValidNu nu × ValidMuDt mu_t_dt × ValidGammaDt gamma_t_dt",
+      "ensures-antt": "ValidStageOut result × (val y_prev ≡ val y0 → val y_prev2 ≡ val y0 → val f_prev ≡ 𝟘 → val f0 ≡ 𝟘 → val result ≡ val y0)"
+    },
+    {
+      "func": "rkl2_strang_react",
+      "requires-antt": "ValidUnit u × ValidRate rho_half_dt",
+      "ensures-antt": "ValidUnit result"
+    },
+    {
+      "func": "rkl2_stage_step16",
+      "requires-antt": "ValidField16 y_prev × ValidField16 y_prev2 × ValidField16 y0 × ValidLap16 f_prev × ValidLap16 f0 × ValidMu mu × ValidNu nu × ValidMuDt mu_t_dt × ValidGammaDt gamma_t_dt",
+      "ensures-antt": "ValidStageOut16 result"
+    }
+  ]
+}

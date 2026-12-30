@@ -1,0 +1,78 @@
+{
+  "name": "astar_align",
+  "entry": "main.goose",
+  "sources": ["astar_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": false,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "AstarSpec": "specs"
+  },
+  "spec-imports": [
+    "from AstarSpec use InI32Range, ValidLen, ValidFlag, ValidReach, ValidLen16",
+    "from RattleIntegers.Integer use pos, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "astar_gap_h",
+    "astar_combine_h",
+    "astar_f_score",
+    "astar_prune_ok",
+    "astar_goal_f",
+    "astar_diag_reach",
+    "astar_seed_next_h",
+    "astar_gap_h16"
+  ],
+  "contracts": [
+    {
+      "file": "astar_core.goose",
+      "func": "astar_gap_h",
+      "requires-antt": "ValidLen rem_a × ValidLen rem_b",
+      "ensures-antt": "ValidLen result × (rem_a ≡ rem_b → result ≡ pos 0) × (rem_a -ℤ rem_b ≤ℤ result) × (rem_b -ℤ rem_a ≤ℤ result)"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_combine_h",
+      "requires-antt": "ValidLen h_seed × ValidLen h_gap",
+      "ensures-antt": "ValidLen result × (h_seed ≤ℤ result) × (h_gap ≤ℤ result)"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_f_score",
+      "requires-antt": "ValidLen g × ValidLen h",
+      "ensures-antt": "InI32Range (pos 0) (pos 131072) result × (g ≤ℤ result) × (h ≤ℤ result)"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_prune_ok",
+      "requires-antt": "ValidLen g × ValidLen h × ValidLen best_d",
+      "ensures-antt": "result ≡ true → best_d ≤ℤ (g +ℤ h)"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_goal_f",
+      "requires-antt": "ValidLen g × ValidLen rem_a × ValidLen rem_b",
+      "ensures-antt": "(rem_a ≡ pos 0 → rem_b ≡ pos 0 → result ≡ g) × (g ≤ℤ result)"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_diag_reach",
+      "requires-antt": "ValidReach cur_far × ValidReach cand_far",
+      "ensures-antt": "ValidReach result × (cur_far ≤ℤ result) × (cand_far ≤ℤ result)"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_seed_next_h",
+      "requires-antt": "ValidLen cur_h × ValidFlag matched",
+      "ensures-antt": "ValidLen result × (result ≤ℤ cur_h) × (cur_h ≤ℤ (result +ℤ pos 1))"
+    },
+    {
+      "file": "astar_core.goose",
+      "func": "astar_gap_h16",
+      "requires-antt": "ValidLen16 rem_a × ValidLen16 rem_b",
+      "ensures-antt": "ValidLen16 result"
+    }
+  ]
+}

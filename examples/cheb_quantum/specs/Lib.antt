@@ -1,0 +1,46 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, 𝟘, ◌//◌
+
+-- Wavefunction / Hamiltonian amplitude in [-16, 16]
+abbrev pub ValidWave : Float → Type 0
+ValidWave x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Unit trigonometric / spectral scaling factor in [-1, 1]
+abbrev pub ValidUnit : Float → Type 0
+ValidUnit x = F32InRange (neg (1 // 1)) (1 // 1) x
+
+-- Bessel expansion coefficient in [-2, 2]
+abbrev pub ValidCoeff : Float → Type 0
+ValidCoeff x = F32InRange (neg (2 // 1)) (2 // 1) x
+
+-- Bounded output amplitude in [-256, 256]
+abbrev pub ValidOut : Float → Type 0
+ValidOut x = F32InRange (neg (256 // 1)) (256 // 1) x
+
+-- Non-negative Born probability density in [0, 512]
+abbrev pub ValidProb : Float → Type 0
+ValidProb x = F32InRange 𝟘 (512 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD Chebyshev recurrence
+abbrev pub ValidWave16 : F32x16 → Type 0
+ValidWave16 v =
+    ValidWave (v.l0) × ValidWave (v.l1)
+  × ValidWave (v.l2) × ValidWave (v.l3)
+  × ValidWave (v.l4) × ValidWave (v.l5)
+  × ValidWave (v.l6) × ValidWave (v.l7)
+  × ValidWave (v.l8) × ValidWave (v.l9)
+  × ValidWave (v.l10) × ValidWave (v.l11)
+  × ValidWave (v.l12) × ValidWave (v.l13)
+  × ValidWave (v.l14) × ValidWave (v.l15)
+
+abbrev pub ValidOut16 : F32x16 → Type 0
+ValidOut16 v =
+    ValidOut (v.l0) × ValidOut (v.l1)
+  × ValidOut (v.l2) × ValidOut (v.l3)
+  × ValidOut (v.l4) × ValidOut (v.l5)
+  × ValidOut (v.l6) × ValidOut (v.l7)
+  × ValidOut (v.l8) × ValidOut (v.l9)
+  × ValidOut (v.l10) × ValidOut (v.l11)
+  × ValidOut (v.l12) × ValidOut (v.l13)
+  × ValidOut (v.l14) × ValidOut (v.l15)

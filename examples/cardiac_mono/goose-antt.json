@@ -1,0 +1,78 @@
+{
+  "name": "cardiac_mono",
+  "entry": "main.goose",
+  "sources": ["cardiac_core.goose"],
+  "spec-mounts": {
+    "CardiacMonoSpec": "specs"
+  },
+  "spec-imports": [
+    "from CardiacMonoSpec use InRange, UnitU, UnitU16, ValidA, ValidCond, ValidCurr, ValidCurr16, ValidDt, ValidGate, ValidK",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌-◌, ◌*◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "card_cfl_ok",
+    "card_diff_flux",
+    "card_clamp01",
+    "card_ap_react",
+    "card_eps_rate",
+    "card_u_step",
+    "card_v_step",
+    "card_u_step16"
+  ],
+  "contracts": [
+    {
+      "func": "card_cfl_ok",
+      "file": "cardiac_core.goose",
+      "requires-antt": "ValidDt dt × InRange 𝟘 (16 // 1) d_sum",
+      "ensures-antt": "(result ≡ true) → (val dt * val d_sum ≤ 9 // 64)"
+    },
+    {
+      "func": "card_diff_flux",
+      "file": "cardiac_core.goose",
+      "requires-antt": "UnitU u_i × UnitU u_j × ValidCond d_ij",
+      "ensures-antt": "InRange (𝟘 - (4 // 1)) (4 // 1) result × (val (model.card_diff_flux u_j u_i d_ij) ≡ 𝟘 - val result)"
+    },
+    {
+      "func": "card_clamp01",
+      "file": "cardiac_core.goose",
+      "requires-antt": "InRange (𝟘 - (64 // 1)) (64 // 1) u",
+      "ensures-antt": "UnitU result"
+    },
+    {
+      "func": "card_ap_react",
+      "file": "cardiac_core.goose",
+      "requires-antt": "UnitU u × ValidGate v × ValidK k × ValidA a",
+      "ensures-antt": "ValidCurr result × ((val u ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "func": "card_eps_rate",
+      "file": "cardiac_core.goose",
+      "requires-antt": "UnitU u × ValidGate v",
+      "ensures-antt": "InRange (1 // 64) (8 // 1) result"
+    },
+    {
+      "func": "card_u_step",
+      "file": "cardiac_core.goose",
+      "requires-antt": "UnitU u × ValidCurr lap × ValidCurr react × ValidDt dt",
+      "ensures-antt": "UnitU result"
+    },
+    {
+      "func": "card_v_step",
+      "file": "cardiac_core.goose",
+      "requires-antt": "ValidGate v × UnitU u × InRange (1 // 64) (8 // 1) eps × ValidK k × ValidA a × ValidDt dt",
+      "ensures-antt": "ValidGate result"
+    },
+    {
+      "func": "card_u_step16",
+      "file": "cardiac_core.goose",
+      "requires-antt": "UnitU16 u × ValidCurr16 lap × ValidCurr16 react × ValidDt dt",
+      "ensures-antt": "UnitU16 result × (result.l0 ≡ model.card_u_step u.l0 lap.l0 react.l0 dt) × (result.l15 ≡ model.card_u_step u.l15 lap.l15 react.l15 dt)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

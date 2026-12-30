@@ -1,0 +1,68 @@
+-- Zero-axiom AnTT proofs for `examples/chunks` against unmodified
+-- `upstream/rattle/rattle/examples/chunks/specs/Lib.antt`.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌
+from RattleIntegers.Integer use pos, ℤ, ◌/ℤ◌
+from GooseLogic.Slices use
+    get_or-par_chunks_even, get_or-tabulate, length-par_chunks_even, length-tabulate,
+    par_chunks_tabulate, par_chunks_tabulate_checked, par_chunks_tabulate_checked_pos,
+    tabulate
+from GooseLogic.Words use int_to_u64_wrap, two64
+from native.List use length
+from native.Nat use div-le_self, mod-eq_of_lt
+from std.List use List
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+use Rattle.chunks.specs as specs
+use model as model
+use needs as needs
+
+-- Upstream spec witness confirming direct compatibility with unmodified Rattle.chunks.specs.
+pub spec_chunk_witness : (size place : ℕ) → List ℕ → List ℕ
+spec_chunk_witness = specs.chunk
+
+pub number_rows_chunked_proof : needs.number_rows_chunked-goal
+unfolding model.number_rows_chunked
+number_rows_chunked_proof pixels rows r w hr_eq hr hw hlen hlt =
+    let f = λ (y : ℤ) (_ : ℤ). int_to_u64_wrap y in
+    let hlen_mod : length pixels % two64 ≡ r * w =
+        ap (λ x. x % two64) hlen ∙ mod-eq_of_lt hlt in
+    let body_eq :
+        par_chunks_tabulate_checked (length pixels % two64) rows 0 f
+        ≡ par_chunks_tabulate (r * w) r f =
+        ap (λ n. par_chunks_tabulate_checked n rows 0 f) hlen_mod
+        ∙ ap (λ rr. par_chunks_tabulate_checked (r * w) rr 0 f) hr_eq
+        ∙ par_chunks_tabulate_checked_pos (r * w) r 0 f hr in
+    let len_ok : length (model.number_rows_chunked pixels rows) ≡ length pixels =
+        ap length body_eq ∙ length-par_chunks_even r w f hr ∙ sym hlen in
+    let elem_ok : (i : ℕ) → i < length pixels → specs.get_or (model.number_rows_chunked pixels rows) i 0 ≡ i / w =
+        λ i hi.
+          let hi_rw : i < r * w = subst (λ n. i < n) hlen hi in
+          let qlt : i / w < two64 = omega only (hi_rw, hlt, div-le_self i w) in
+          ap (λ xs. specs.get_or xs i 0) body_eq
+          ∙ get_or-par_chunks_even r w i f 0 hr hw hi_rw
+          ∙ mod-eq_of_lt qlt in
+    (len_ok, elem_ok)
+
+pub number_rows_proof : needs.number_rows-goal
+unfolding model.number_rows
+number_rows_proof pixels width w hw_eq hw hlt =
+    let g = λ (i : ℤ). int_to_u64_wrap (i /ℤ width) in
+    let hlen_mod : length pixels % two64 ≡ length pixels = mod-eq_of_lt hlt in
+    let body_eq : tabulate (length pixels % two64) g ≡ tabulate (length pixels) g =
+        ap (λ n. tabulate n g) hlen_mod in
+    let len_ok : length (model.number_rows pixels width) ≡ length pixels =
+        ap length body_eq ∙ length-tabulate (length pixels) g in
+    let elem_ok : (i : ℕ) → i < length pixels → specs.get_or (model.number_rows pixels width) i 0 ≡ i / w =
+        λ i hi.
+          let qlt : i / w < two64 = omega only (hi, hlt, div-le_self i w) in
+          ap (λ xs. specs.get_or xs i 0) body_eq
+          ∙ get_or-tabulate (length pixels) i g 0 hi
+          ∙ ap (λ ww. int_to_u64_wrap (pos i /ℤ ww)) hw_eq
+          ∙ mod-eq_of_lt qlt in
+    (len_ok, elem_ok)
+
+pub verified : needs.AllVerified
+verified = record {
+  number_rows_chunked_ok = number_rows_chunked_proof;
+  number_rows_ok = number_rows_proof
+}

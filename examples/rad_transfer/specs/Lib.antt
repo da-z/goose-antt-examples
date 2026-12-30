@@ -1,0 +1,48 @@
+-- Domain specifications for two-stream atmospheric radiative transfer
+-- and Adding-Doubling layer combination.
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌+◌, ◌-◌, ◌*◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi) × (fl binary32 (val x) ≡ val x)
+
+abbrev pub UnitInterval : Float → Type 0
+UnitInterval x = InRange 𝟘 𝟙 x
+
+-- Single-scattering albedo ssa in [0, 15/16] (absorbing atmosphere/cloud).
+abbrev pub ValidSsa : Float → Type 0
+ValidSsa x = InRange 𝟘 (15 // 16) x
+
+-- Henyey-Greenstein asymmetry parameter g in [0, 15/16].
+abbrev pub ValidAsym : Float → Type 0
+ValidAsym x = InRange 𝟘 (15 // 16) x
+
+-- Layer reflectance in [0, 15/16].
+abbrev pub ValidRefl : Float → Type 0
+ValidRefl x = InRange 𝟘 (15 // 16) x
+
+-- Energy-conserving atmospheric layer: r, t in [0, 15/16] and r + t <= 15/16.
+abbrev pub ValidLayer : Float → Float → Type 0
+ValidLayer r t = ValidRefl r × ValidRefl t × (val r + val t ≤ 15 // 16)
+
+-- Reciprocal of Adding-Doubling denominator 1/(1 - r1*r2) within 1/64 relative margin.
+abbrev pub ValidInvD : Float → Float → Float → Type 0
+ValidInvD r1 r2 inv_d =
+  InRange 𝟙 (16 // 1) inv_d
+  × (val inv_d * (𝟙 - val r1 * val r2) ≤ 65 // 64)
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidRefl16 : F32x16 → Type 0
+ValidRefl16 v = All16 ValidRefl v
+
+abbrev pub Denom16 : F32x16 → Type 0
+Denom16 v = All16 (InRange (1 // 16) 𝟙) v

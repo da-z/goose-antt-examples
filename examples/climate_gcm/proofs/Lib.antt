@@ -1,0 +1,361 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/climate_gcm`
+-- (Verified Semi-Implicit Spectral Atmospheric GCM shallow-water core kernels).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_sub_bound, fl_0, fl_1, fl_16,
+    fl_64, fl_256, fl_512, fl_1024, fl_half, in_range32, nonneg_mul_bound, sq_bound, sym_mul_sym
+from RattleFloats.Proofs.FloatOps use InRange, add_val, mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+use ClimateGcmSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, exact dyadic grid points, and shared helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_1_rat : fl binary32 (1 // 1) ≡ 1 // 1
+fl_1_rat = subst (λ q. fl binary32 q ≡ q) (ring (reify atom) unfold alike in tt) fl_1
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+lit_0 : HasVal z32 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) (1 // 1)
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_2 : HasVal (f32_of_nat 2) (2 // 1)
+unfolding val
+lit_2 = (tt, ring (reify atom) unfold alike in tt)
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+zero_in lo hi hlo hhi =
+    (lit_0.0,
+     lin (lit_0.1 & hlo) (reify atom) unfold follows in tt,
+     lin (lit_0.1 & hhi) (reify atom) unfold follows in tt,
+     ap (fl binary32) lit_0.1 ∙ fl_0 ∙ sym lit_0.1)
+
+f32_mul_sym_bound : (x y : Float) (A B M : ℚ)
+    → IsFinite x → IsFinite y
+    → 𝟘 ≤ A → 𝟘 ≤ B
+    → neg A ≤ val x → val x ≤ A
+    → neg B ≤ val y → val y ≤ B
+    → fl binary32 M ≡ M → M ≤ nat 65536 → A * B ≤ M
+    → F32InRange (neg M) M (f32_mul x y)
+f32_mul_sym_bound x y A B M xf yf hA hB hx0 hx1 hy0 hy1 fM hM hAB =
+    let (p0, p1) = sym_mul_sym (val x) (val y) A B hA hB
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hy0 (reify atom) unfold follows in tt) hy1 in
+    f32_mul_bound x y (neg M) M xf yf (fl_neg M fM) fM
+        (lin hM (reify atom) unfold follows in tt) hM
+        (lin (p0 & hAB) (reify atom) unfold follows in tt)
+        (lin (p1 & hAB) (reify atom) unfold follows in tt)
+
+f32_mul_one_r : (x y : Float) → IsFinite x → IsFinite y
+    → fl binary32 (val x) ≡ val x → InRange binary32 (val x)
+    → val y ≡ (1 // 1) → val (f32_mul x y) ≡ val x
+f32_mul_one_r x y xf yf hfl hin hy1 =
+    let e : val x * val y ≡ val x =
+        ap (λ z. val x * z) hy1 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = mul_val binary32 x y xf yf (subst (InRange binary32) (sym e) hin) in
+    rv ∙ ap (fl binary32) e ∙ hfl
+
+f32_mul_zero_r : (x y : Float) → IsFinite x → IsFinite y → val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_zero_r x y xf yf hy0 =
+    let e : val x * val y ≡ 𝟘 =
+        ap (λ z. val x * z) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin e (reify atom) unfold follows in tt)
+            (lin e (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) e ∙ fl_0
+
+f32_mul_zero_l : (x y : Float) → IsFinite x → IsFinite y → val x ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_zero_l x y xf yf hx0 =
+    let e : val x * val y ≡ 𝟘 =
+        ap (λ z. z * val y) hx0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin e (reify atom) unfold follows in tt)
+            (lin e (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) e ∙ fl_0
+
+f32_add_zero_r : (x y : Float) → IsFinite x → IsFinite y
+    → fl binary32 (val x) ≡ val x → InRange binary32 (val x)
+    → val y ≡ 𝟘 → val (f32_add x y) ≡ val x
+f32_add_zero_r x y xf yf hfl hin hy0 =
+    let e : val x + val y ≡ val x =
+        ap (λ z. val x + z) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = add_val binary32 x y xf yf (subst (InRange binary32) (sym e) hin) in
+    rv ∙ ap (fl binary32) e ∙ hfl
+
+f32_sub_zero_r : (x y : Float) → IsFinite x → IsFinite y
+    → fl binary32 (val x) ≡ val x → InRange binary32 (val x)
+    → val y ≡ 𝟘 → val (f32_sub x y) ≡ val x
+f32_sub_zero_r x y xf yf hfl hin hy0 =
+    let e : val x - val y ≡ val x =
+        ap (λ z. val x - z) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf (subst (InRange binary32) (sym e) hin) in
+    rv ∙ ap (fl binary32) e ∙ hfl
+
+step_state_prod : (s x : Float) → specs.ValidStep s → specs.ValidState x
+    → specs.ValidState (f32_mul s x)
+step_state_prod s x hs hx =
+    f32_mul_sym_bound s x (1 // 1) (16 // 1) (16 // 1) hs.0 hx.0
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        hs.1 hs.2 hx.1 hx.2 fl_16
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+state_sub_state : (a b : Float) → specs.ValidState a → specs.ValidState b
+    → specs.ValidUpdate (f32_sub a b)
+state_sub_state a b ha hb =
+    f32_sub_bound a b (neg (64 // 1)) (64 // 1) ha.0 hb.0
+        (fl_neg (64 // 1) fl_64) fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (ha.1 & hb.2) (reify atom) unfold follows in tt)
+        (lin (ha.2 & hb.1) (reify atom) unfold follows in tt)
+
+-- ---- 1. `gcm_helmholtz_denom`
+
+pub gcm_helmholtz_denom_proof : needs.gcm_helmholtz_denom-goal
+unfolding model.gcm_helmholtz_denom
+gcm_helmholtz_denom_proof alpha_k2 ha =
+    f32_add_bound (f32_of_nat 1) alpha_k2 (1 // 1) (512 // 1) lit_1.0 ha.0 fl_1_rat fl_512
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & ha.1) (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & ha.2) (reify atom) unfold follows in tt)
+
+-- ---- 2. `gcm_helmholtz_solve`
+
+pub gcm_helmholtz_solve_proof : needs.gcm_helmholtz_solve-goal
+unfolding model.gcm_helmholtz_solve
+gcm_helmholtz_solve_proof rhs_hat inv_denom (hr, hi) =
+    let hres : specs.ValidMode (f32_mul rhs_hat inv_denom) =
+        f32_mul_sym_bound rhs_hat inv_denom (64 // 1) (1 // 1) (64 // 1) hr.0 hi.0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hr.1 hr.2 (lin hi.1 (reify atom) unfold follows in tt) hi.2 fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hdc : val inv_denom ≡ (1 // 1) → val (f32_mul rhs_hat inv_denom) ≡ val rhs_hat = λ hi1.
+        f32_mul_one_r rhs_hat inv_denom hr.0 hi.0 hr.3
+            (in_range32 (val rhs_hat)
+                (lin hr.1 (reify atom) unfold follows in tt)
+                (lin hr.2 (reify atom) unfold follows in tt))
+            hi1 in
+    (hres, hdc)
+
+-- ---- 3. `gcm_coriolis_u`
+
+pub gcm_coriolis_u_proof : needs.gcm_coriolis_u-goal
+unfolding model.gcm_coriolis_u
+gcm_coriolis_u_proof u v f_dt (hu, hv, hf) =
+    let prod = f32_mul f_dt v in
+    let hprod : specs.ValidState prod = step_state_prod f_dt v hf hv in
+    let hres : specs.ValidUpdate (f32_add u prod) =
+        f32_add_bound u prod (neg (64 // 1)) (64 // 1) hu.0 hprod.0
+            (fl_neg (64 // 1) fl_64) fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hu.1 & hprod.1) (reify atom) unfold follows in tt)
+            (lin (hu.2 & hprod.2) (reify atom) unfold follows in tt) in
+    let hid : val f_dt ≡ 𝟘 → val (f32_add u prod) ≡ val u = λ hf0.
+        f32_add_zero_r u prod hu.0 hprod.0 hu.3
+            (in_range32 (val u)
+                (lin hu.1 (reify atom) unfold follows in tt)
+                (lin hu.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_l f_dt v hf.0 hv.0 hf0) in
+    (hres, hid)
+
+-- ---- 4. `gcm_coriolis_v`
+
+pub gcm_coriolis_v_proof : needs.gcm_coriolis_v-goal
+unfolding model.gcm_coriolis_v
+gcm_coriolis_v_proof v u f_dt (hv, hu, hf) =
+    let prod = f32_mul f_dt u in
+    let hprod : specs.ValidState prod = step_state_prod f_dt u hf hu in
+    let hres : specs.ValidUpdate (f32_sub v prod) = state_sub_state v prod hv hprod in
+    let hid : val f_dt ≡ 𝟘 → val (f32_sub v prod) ≡ val v = λ hf0.
+        f32_sub_zero_r v prod hv.0 hprod.0 hv.3
+            (in_range32 (val v)
+                (lin hv.1 (reify atom) unfold follows in tt)
+                (lin hv.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_l f_dt u hf.0 hu.0 hf0) in
+    (hres, hid)
+
+-- ---- 5. `gcm_div_rhs`
+
+pub gcm_div_rhs_proof : needs.gcm_div_rhs-goal
+unfolding model.gcm_div_rhs
+gcm_div_rhs_proof h div_u h0_dt (hh, hd, hs) =
+    let prod = f32_mul h0_dt div_u in
+    let hprod : specs.ValidState prod = step_state_prod h0_dt div_u hs hd in
+    let hres : specs.ValidUpdate (f32_sub h prod) = state_sub_state h prod hh hprod in
+    let hid : val div_u ≡ 𝟘 → val (f32_sub h prod) ≡ val h = λ hd0.
+        f32_sub_zero_r h prod hh.0 hprod.0 hh.3
+            (in_range32 (val h)
+                (lin hh.1 (reify atom) unfold follows in tt)
+                (lin hh.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_r h0_dt div_u hs.0 hd.0 hd0) in
+    (hres, hid)
+
+-- ---- 6. `gcm_vel_grad`
+
+pub gcm_vel_grad_proof : needs.gcm_vel_grad-goal
+unfolding model.gcm_vel_grad
+gcm_vel_grad_proof u_star grad_h g_dt (hu, hg, hs) =
+    let prod = f32_mul g_dt grad_h in
+    let hprod : specs.ValidState prod = step_state_prod g_dt grad_h hs hg in
+    let hres : specs.ValidUpdate (f32_sub u_star prod) = state_sub_state u_star prod hu hprod in
+    let hrest : val u_star ≡ 𝟘 → val grad_h ≡ 𝟘 → val (f32_sub u_star prod) ≡ 𝟘 = λ hu0 hg0.
+        f32_sub_zero_r u_star prod hu.0 hprod.0 hu.3
+            (in_range32 (val u_star)
+                (lin hu.1 (reify atom) unfold follows in tt)
+                (lin hu.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_r g_dt grad_h hs.0 hg.0 hg0) ∙ hu0 in
+    (hres, hrest)
+
+-- ---- 7. `gcm_energy_cell`
+
+state_sq_bound : (x : Float) → specs.ValidState x → F32InRange 𝟘 (256 // 1) (f32_mul x x)
+state_sq_bound x hx =
+    let (p0, p1) = sq_bound (val x) (16 // 1)
+        (lin hx.1 (reify atom) unfold follows in tt) hx.2 in
+    f32_mul_bound x x 𝟘 (256 // 1) hx.0 hx.0 fl_0 fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+
+half_in_range : F32InRange (1 // 2) (1 // 2) (f32_div (f32_of_nat 1) (f32_of_nat 2))
+half_in_range =
+    f32_div_bound (f32_of_nat 1) (f32_of_nat 2) (1 // 2) (1 // 2) lit_1.0 lit_2.0
+        (lin lit_2.1 (reify atom) unfold follows in tt) fl_half fl_half
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt)
+
+pub gcm_energy_cell_proof : needs.gcm_energy_cell-goal
+unfolding model.gcm_energy_cell
+gcm_energy_cell_proof h u v (hh, hu, hv) =
+    let h2 = f32_mul h h in
+    let u2 = f32_mul u u in
+    let v2 = f32_mul v v in
+    let hh2 = state_sq_bound h hh in
+    let hu2 = state_sq_bound u hu in
+    let hv2 = state_sq_bound v hv in
+    let s1 = f32_add h2 u2 in
+    let hs1 : F32InRange 𝟘 (512 // 1) s1 =
+        f32_add_bound h2 u2 𝟘 (512 // 1) hh2.0 hu2.0 fl_0 fl_512
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hh2.1 & hu2.1) (reify atom) unfold follows in tt)
+            (lin (hh2.2 & hu2.2) (reify atom) unfold follows in tt) in
+    let s2 = f32_add s1 v2 in
+    let hs2 : F32InRange 𝟘 (1024 // 1) s2 =
+        f32_add_bound s1 v2 𝟘 (1024 // 1) hs1.0 hv2.0 fl_0 fl_1024
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hs1.1 & hv2.1) (reify atom) unfold follows in tt)
+            (lin (hs1.2 & hv2.2) (reify atom) unfold follows in tt) in
+    let half = f32_div (f32_of_nat 1) (f32_of_nat 2) in
+    let (p0, p1) = nonneg_mul_bound (val half) (val s2) (1 // 2) (1024 // 1)
+        (lin half_in_range.1 (reify atom) unfold follows in tt) half_in_range.2 hs2.1 hs2.2 in
+    f32_mul_bound half s2 𝟘 (512 // 1) half_in_range.0 hs2.0 fl_0 fl_512
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+
+-- ---- 8. `gcm_helmholtz_solve16`
+
+gcm_helmholtz_solve_lane : (rhs inv_d : Float)
+    → specs.ValidMode rhs → specs.ValidInvDenom inv_d
+    → specs.ValidMode (model.gcm_helmholtz_solve rhs inv_d)
+gcm_helmholtz_solve_lane rhs inv_d hr hi = (gcm_helmholtz_solve_proof rhs inv_d (hr, hi)).0
+
+pub gcm_helmholtz_solve16_proof : needs.gcm_helmholtz_solve16-goal
+unfolding model.gcm_helmholtz_solve16 model.gcm_helmholtz_solve
+gcm_helmholtz_solve16_proof rhs_hat inv_denom
+    ((r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15),
+     (i0, i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, i15)) =
+    (gcm_helmholtz_solve_lane rhs_hat.l0 inv_denom.l0 r0 i0,
+     gcm_helmholtz_solve_lane rhs_hat.l1 inv_denom.l1 r1 i1,
+     gcm_helmholtz_solve_lane rhs_hat.l2 inv_denom.l2 r2 i2,
+     gcm_helmholtz_solve_lane rhs_hat.l3 inv_denom.l3 r3 i3,
+     gcm_helmholtz_solve_lane rhs_hat.l4 inv_denom.l4 r4 i4,
+     gcm_helmholtz_solve_lane rhs_hat.l5 inv_denom.l5 r5 i5,
+     gcm_helmholtz_solve_lane rhs_hat.l6 inv_denom.l6 r6 i6,
+     gcm_helmholtz_solve_lane rhs_hat.l7 inv_denom.l7 r7 i7,
+     gcm_helmholtz_solve_lane rhs_hat.l8 inv_denom.l8 r8 i8,
+     gcm_helmholtz_solve_lane rhs_hat.l9 inv_denom.l9 r9 i9,
+     gcm_helmholtz_solve_lane rhs_hat.l10 inv_denom.l10 r10 i10,
+     gcm_helmholtz_solve_lane rhs_hat.l11 inv_denom.l11 r11 i11,
+     gcm_helmholtz_solve_lane rhs_hat.l12 inv_denom.l12 r12 i12,
+     gcm_helmholtz_solve_lane rhs_hat.l13 inv_denom.l13 r13 i13,
+     gcm_helmholtz_solve_lane rhs_hat.l14 inv_denom.l14 r14 i14,
+     gcm_helmholtz_solve_lane rhs_hat.l15 inv_denom.l15 r15 i15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+alpha_k2_0 : specs.ValidAlphaK2 z32
+alpha_k2_0 = zero_in 𝟘 (256 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+inv_denom_0 : specs.ValidInvDenom z32
+inv_denom_0 = zero_in 𝟘 (1 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+mode_0 : specs.ValidMode z32
+mode_0 = zero_in (neg (64 // 1)) (64 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+state_0 : specs.ValidState z32
+state_0 = zero_in (neg (16 // 1)) (16 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+step_0 : specs.ValidStep z32
+step_0 = zero_in (neg (1 // 1)) (1 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+mode16_0 : specs.ValidMode16 z32x16
+mode16_0 = (mode_0, mode_0, mode_0, mode_0, mode_0, mode_0, mode_0, mode_0,
+            mode_0, mode_0, mode_0, mode_0, mode_0, mode_0, mode_0, mode_0)
+
+inv_denom16_0 : specs.ValidInvDenom16 z32x16
+inv_denom16_0 = (inv_denom_0, inv_denom_0, inv_denom_0, inv_denom_0,
+                 inv_denom_0, inv_denom_0, inv_denom_0, inv_denom_0,
+                 inv_denom_0, inv_denom_0, inv_denom_0, inv_denom_0,
+                 inv_denom_0, inv_denom_0, inv_denom_0, inv_denom_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    gcm_helmholtz_denom_ok = gcm_helmholtz_denom_proof;
+    gcm_helmholtz_denom_inhabited = (z32, alpha_k2_0);
+    gcm_helmholtz_solve_ok = gcm_helmholtz_solve_proof;
+    gcm_helmholtz_solve_inhabited = (z32, z32, (mode_0, inv_denom_0));
+    gcm_coriolis_u_ok = gcm_coriolis_u_proof;
+    gcm_coriolis_u_inhabited = (z32, z32, z32, (state_0, state_0, step_0));
+    gcm_coriolis_v_ok = gcm_coriolis_v_proof;
+    gcm_coriolis_v_inhabited = (z32, z32, z32, (state_0, state_0, step_0));
+    gcm_div_rhs_ok = gcm_div_rhs_proof;
+    gcm_div_rhs_inhabited = (z32, z32, z32, (state_0, state_0, step_0));
+    gcm_vel_grad_ok = gcm_vel_grad_proof;
+    gcm_vel_grad_inhabited = (z32, z32, z32, (state_0, state_0, step_0));
+    gcm_energy_cell_ok = gcm_energy_cell_proof;
+    gcm_energy_cell_inhabited = (z32, z32, z32, (state_0, state_0, state_0));
+    gcm_helmholtz_solve16_ok = gcm_helmholtz_solve16_proof;
+    gcm_helmholtz_solve16_inhabited = (z32x16, z32x16, (mode16_0, inv_denom16_0))
+}

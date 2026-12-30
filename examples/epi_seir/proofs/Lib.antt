@@ -1,0 +1,331 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/epi_seir`
+-- (Metapopulation SEIR Epidemic Forecasting).
+
+from GooseLogic.Floats use
+    Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_mul_unit, f32_sub_bound,
+    fl_0, fl_1, fl_2, fl_4, fl_8, fl_32, fl_64, fl_in_range, fl_neg_eq, in_range32,
+    nonneg_mul_bound
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, div_val, mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use EpiSeirSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals & zero-preservation helpers
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+unit_0 : specs.UnitF32 (f32_of_nat 0)
+unit_0 =
+    fl_in_range (f32_of_nat 0) 𝟘 𝟘 𝟙 lit_0.0 (lit_0.1 ∙ sym fl_0) fl_0 fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+unit_1 : specs.UnitF32 (f32_of_nat 1)
+unit_1 =
+    fl_in_range (f32_of_nat 1) 𝟙 𝟘 𝟙 lit_1.0 (lit_1.1 ∙ sym fl_1) fl_0 fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_div_val_zero : (x y : Float) → IsFinite x → IsFinite y → 𝟘 < val y → val x ≡ 𝟘 → val (f32_div x y) ≡ 𝟘
+f32_div_val_zero x y xf yf hy hx =
+    let hnz : ¬ (val y ≡ 𝟘) = λ heq. lin (hy & heq) (reify atom) unfold follows in tt in
+    let hq : val x / val y ≡ 𝟘 =
+        ap (λ q. q / val y) hx ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = div_val binary32 x y xf yf hnz
+        (in_range32 (val x / val y)
+            (lin hq (reify atom) unfold follows in tt)
+            (lin hq (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) hq ∙ fl_0
+
+clamp01_ok : (x : Float) → IsFinite x → fl binary32 (val x) ≡ val x
+    → specs.UnitF32 (cond (f32_lt x (f32_of_nat 0)) (f32_of_nat 0) (cond (f32_lt (f32_of_nat 1) x) (f32_of_nat 1) x))
+clamp01_ok x xf xfl = go1 (f32_lt x (f32_of_nat 0)) refl
+  where
+    go2 : 𝟘 ≤ val x → (b2 : Bool) → b2 ≡ f32_lt (f32_of_nat 1) x
+        → specs.UnitF32 (cond b2 (f32_of_nat 1) x)
+    go2 _ true _ = unit_1
+    go2 hx0 false hc2 =
+        let h_not_lt : ¬ (val (f32_of_nat 1) < val x) =
+            λ h. subst T (sym hc2) ((lt_iff (f32_of_nat 1) x lit_1.0 xf).1 h) in
+        (xf, hx0, lin (stable _ _ h_not_lt & lit_1.1) (reify atom) unfold follows in tt, xfl)
+
+    go1 : (b1 : Bool) → b1 ≡ f32_lt x (f32_of_nat 0)
+        → specs.UnitF32 (cond b1 (f32_of_nat 0) (cond (f32_lt (f32_of_nat 1) x) (f32_of_nat 1) x))
+    go1 true _ = unit_0
+    go1 false hc1 =
+        let h_not_lt : ¬ (val x < val (f32_of_nat 0)) =
+            λ h. subst T (sym hc1) ((lt_iff x (f32_of_nat 0) xf lit_0.0).1 h) in
+        let hx0 : 𝟘 ≤ val x = lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        go2 hx0 (f32_lt (f32_of_nat 1) x) refl
+
+unit_step_clamp_ok : (cur add_in sub_out : Float)
+    → specs.UnitF32 cur → specs.UnitF32 add_in → specs.UnitF32 sub_out
+    → let raw = f32_sub (f32_add cur add_in) sub_out in
+      specs.UnitF32 (cond (f32_lt raw (f32_of_nat 0)) (f32_of_nat 0) (cond (f32_lt (f32_of_nat 1) raw) (f32_of_nat 1) raw))
+unit_step_clamp_ok cur add_in sub_out (cf, c0, c1, _) (af, a0, a1, _) (sf, s0, s1, _) =
+    let (sumf, sum0, sum1, _) = f32_add_bound cur add_in 𝟘 (2 // 1) cf af fl_0 fl_2
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (c0 & a0) (reify atom) unfold follows in tt)
+        (lin (c1 & a1) (reify atom) unfold follows in tt) in
+    let (rf, _, _, rfl) = f32_sub_bound (f32_add cur add_in) sub_out (𝟘 - 𝟙) (2 // 1) sumf sf
+        (fl_neg_eq 𝟙 fl_1) fl_2
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (sum0 & s1) (reify atom) unfold follows in tt)
+        (lin (sum1 & s0) (reify atom) unfold follows in tt) in
+    clamp01_ok (f32_sub (f32_add cur add_in) sub_out) rf rfl
+
+-- ---- 1. `epi_prob_step`
+
+pub epi_prob_step_proof : needs.epi_prob_step-goal
+unfolding model.epi_prob_step
+epi_prob_step_proof rate dt ((rf, r0, r1, _), (df, d0, d1, _)) =
+    let x = f32_mul rate dt in
+    let (p0, p1) = nonneg_mul_bound (val rate) (val dt) (32 // 1) (2 // 1) r0 r1 d0 d1 in
+    let (xf, x0, x1, xfl) = f32_mul_bound rate dt 𝟘 (64 // 1) rf df fl_0 fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt) in
+    let denom = f32_add (f32_of_nat 1) x in
+    let (denf, denv) = add_val binary32 (f32_of_nat 1) x lit_1.0 xf
+        (in_range32 (val (f32_of_nat 1) + val x)
+            (lin (lit_1.1 & x0) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & x1) (reify atom) unfold follows in tt)) in
+    let hden_ge1 : 𝟙 ≤ val denom =
+        let hm = fl_mono binary32 𝟙 (val (f32_of_nat 1) + val x)
+            (lin (lit_1.1 & x0) (reify atom) unfold follows in tt) in
+        lin (denv & hm & fl_1) (reify atom) unfold follows in tt in
+    let hden_pos : 𝟘 < val denom = lin hden_ge1 (reify atom) unfold follows in tt in
+    let hx_le_den : val x ≤ val denom =
+        let hm = fl_mono binary32 (val x) (val (f32_of_nat 1) + val x)
+            (lin lit_1.1 (reify atom) unfold follows in tt) in
+        lin (denv & hm & xfl) (reify atom) unfold follows in tt in
+    let hunit : specs.UnitF32 (f32_div x denom) =
+        f32_div_bound x denom 𝟘 𝟙 xf denf hden_pos fl_0 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin x0 (reify atom) unfold follows in tt)
+            (lin hx_le_den (reify atom) unfold follows in tt) in
+    let hzero : (val rate ≡ 𝟘) → val (f32_div x denom) ≡ 𝟘 = λ hr0.
+        let hmul0 : val rate * val dt ≡ 𝟘 =
+            ap (λ q. q * val dt) hr0 ∙ ring (reify atom) unfold alike in tt in
+        let hx0 : val x ≡ 𝟘 = f32_mul_val_zero rate dt rf df hmul0 in
+        f32_div_val_zero x denom xf denf hden_pos hx0 in
+    (hunit, hzero)
+
+-- ---- 2. `epi_foi`
+
+pub epi_foi_proof : needs.epi_foi-goal
+unfolding model.epi_foi
+epi_foi_proof beta i_frac contact vax_eff (hbeta, hifrac, hcontact, hvax) =
+    let (bf, _, _, _) = hbeta in
+    let (if_, _, _, _) = hifrac in
+    let (cf, c0, c1, _) = hcontact in
+    let (vf, v0, v1, _) = hvax in
+    let susc = f32_sub (f32_of_nat 1) vax_eff in
+    let hsusc : specs.UnitF32 susc =
+        f32_sub_bound (f32_of_nat 1) vax_eff 𝟘 𝟙 lit_1.0 vf fl_0 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & v1) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & v0) (reify atom) unfold follows in tt) in
+    let t1 = f32_mul beta i_frac in
+    let ht1 : F32InRange 𝟘 (8 // 1) t1 =
+        f32_mul_unit beta i_frac (8 // 1) hbeta hifrac fl_8
+            (lin tt (reify atom) unfold follows in tt) in
+    let (t1f, t1_0, t1_1, _) = ht1 in
+    let t2 = f32_mul t1 contact in
+    let (p0, p1) = nonneg_mul_bound (val t1) (val contact) (8 // 1) (4 // 1) t1_0 t1_1 c0 c1 in
+    let ht2 : F32InRange 𝟘 (32 // 1) t2 =
+        f32_mul_bound t1 contact 𝟘 (32 // 1) t1f cf fl_0 fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            p0 (lin p1 (reify atom) unfold follows in tt) in
+    let (t2f, _, _, _) = ht2 in
+    let (sf, _, _, _) = hsusc in
+    let hrate : specs.ValidRate (f32_mul t2 susc) =
+        f32_mul_unit t2 susc (32 // 1) ht2 hsusc fl_32
+            (lin tt (reify atom) unfold follows in tt) in
+    let hzero : (val i_frac ≡ 𝟘) → val (f32_mul t2 susc) ≡ 𝟘 = λ hi0.
+        let ht1_0 : val t1 ≡ 𝟘 = f32_mul_val_zero beta i_frac bf if_
+            (ap (λ q. val beta * q) hi0 ∙ ring (reify atom) unfold alike in tt) in
+        let ht2_0 : val t2 ≡ 𝟘 = f32_mul_val_zero t1 contact t1f cf
+            (ap (λ q. q * val contact) ht1_0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_mul_val_zero t2 susc t2f sf
+            (ap (λ q. q * val susc) ht2_0 ∙ ring (reify atom) unfold alike in tt) in
+    (hrate, hzero)
+
+-- ---- 3. `epi_flow`
+
+pub epi_flow_proof : needs.epi_flow-goal
+unfolding model.epi_flow
+epi_flow_proof comp prob (hcomp, hprob) =
+    let (cf, c0, c1, cfl) = hcomp in
+    let (pf, p0, p1, _) = hprob in
+    let hunit : specs.UnitF32 (f32_mul comp prob) =
+        f32_mul_unit comp prob 𝟙 hcomp hprob fl_1
+            (lin tt (reify atom) unfold follows in tt) in
+    let (_, rv) = mul_val binary32 comp prob cf pf
+        (let (m0, m1) = nonneg_mul_bound (val comp) (val prob) 𝟙 𝟙 c0 c1 p0 p1 in
+         in_range32 (val comp * val prob)
+             (lin m0 (reify atom) unfold follows in tt)
+             (lin m1 (reify atom) unfold follows in tt)) in
+    let hcp : val comp * val prob ≤ val comp =
+        let d : 𝟘 ≤ 𝟙 - val prob = lin p1 (reify atom) unfold follows in tt in
+        let h : 𝟘 ≤ val comp * (𝟙 - val prob) = lin (c0 ✕ d) (reify atom) unfold follows in tt in
+        lin h (reify atom) unfold follows in tt in
+    let hle : val (f32_mul comp prob) ≤ val comp =
+        lin (rv & fl_mono binary32 (val comp * val prob) (val comp) hcp & cfl)
+            (reify atom) unfold follows in tt in
+    (hunit, hle)
+
+-- ---- 4. `epi_s_next`
+
+pub epi_s_next_proof : needs.epi_s_next-goal
+unfolding model.epi_s_next
+epi_s_next_proof s new_e vax_flow ((sf, s0, s1, sfl), (ef, e0, e1, _), (vf, v0, v1, _)) =
+    let out_flow = f32_add new_e vax_flow in
+    let (of, o0, o1, _) = f32_add_bound new_e vax_flow 𝟘 (2 // 1) ef vf fl_0 fl_2
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (e0 & v0) (reify atom) unfold follows in tt)
+        (lin (e1 & v1) (reify atom) unfold follows in tt) in
+    let raw = f32_sub s out_flow in
+    let (rf, _, r1, rfl) = f32_sub_bound s out_flow (𝟘 - (2 // 1)) 𝟙 sf of
+        (fl_neg_eq (2 // 1) fl_2) fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (s0 & o1) (reify atom) unfold follows in tt)
+        (lin (s1 & o0) (reify atom) unfold follows in tt) in
+    let (_, rawv) = sub_val binary32 s out_flow sf of
+        (in_range32 (val s - val out_flow)
+            (lin (s0 & o1) (reify atom) unfold follows in tt)
+            (lin (s1 & o0) (reify atom) unfold follows in tt)) in
+    let hraw_le_s : val raw ≤ val s =
+        let hm = fl_mono binary32 (val s - val out_flow) (val s)
+            (lin o0 (reify atom) unfold follows in tt) in
+        lin (rawv & hm & sfl) (reify atom) unfold follows in tt in
+    go raw rf r1 rfl hraw_le_s (f32_lt raw (f32_of_nat 0)) refl
+  where
+    go : (raw : Float) → IsFinite raw → val raw ≤ 𝟙 → fl binary32 (val raw) ≡ val raw → val raw ≤ val s
+        → (b : Bool) → b ≡ f32_lt raw (f32_of_nat 0)
+        → specs.UnitF32 (cond b (f32_of_nat 0) raw) × (val (cond b (f32_of_nat 0) raw) ≤ val s)
+    go _ _ _ _ _ true _ = (unit_0, lin (lit_0.1 & s0) (reify atom) unfold follows in tt)
+    go raw rf r1 rfl hraw_le_s false hc =
+        let h_not_lt : ¬ (val raw < val (f32_of_nat 0)) =
+            λ h. subst T (sym hc) ((lt_iff raw (f32_of_nat 0) rf lit_0.0).1 h) in
+        let h0 : 𝟘 ≤ val raw = lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        ((rf, h0, r1, rfl), hraw_le_s)
+
+-- ---- 5 & 6. `epi_e_next` and `epi_i_next`
+
+pub epi_e_next_proof : needs.epi_e_next-goal
+unfolding model.epi_e_next
+epi_e_next_proof e new_e new_i (he, hne, hni) =
+    unit_step_clamp_ok e new_e new_i he hne hni
+
+pub epi_i_next_proof : needs.epi_i_next-goal
+unfolding model.epi_i_next
+epi_i_next_proof i_cur new_i new_r (hi, hni, hnr) =
+    unit_step_clamp_ok i_cur new_i new_r hi hni hnr
+
+-- ---- 7. `epi_r_next`
+
+pub epi_r_next_proof : needs.epi_r_next-goal
+unfolding model.epi_r_next
+epi_r_next_proof r new_r vax_flow ((rf, r0, r1, rfl), (nf, n0, n1, _), (vf, v0, v1, _)) =
+    let gain = f32_add new_r vax_flow in
+    let (gf, g0, g1, _) = f32_add_bound new_r vax_flow 𝟘 (2 // 1) nf vf fl_0 fl_2
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (n0 & v0) (reify atom) unfold follows in tt)
+        (lin (n1 & v1) (reify atom) unfold follows in tt) in
+    let raw = f32_add r gain in
+    let (rawf, raw0, _, rawfl) = f32_add_bound r gain 𝟘 (4 // 1) rf gf fl_0 fl_4
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (r0 & g0) (reify atom) unfold follows in tt)
+        (lin (r1 & g1) (reify atom) unfold follows in tt) in
+    let (_, rawv) = add_val binary32 r gain rf gf
+        (in_range32 (val r + val gain)
+            (lin (r0 & g0) (reify atom) unfold follows in tt)
+            (lin (r1 & g1) (reify atom) unfold follows in tt)) in
+    let hr_le_raw : val r ≤ val raw =
+        let hm = fl_mono binary32 (val r) (val r + val gain)
+            (lin g0 (reify atom) unfold follows in tt) in
+        lin (rawv & hm & rfl) (reify atom) unfold follows in tt in
+    go raw rawf raw0 rawfl hr_le_raw (f32_lt (f32_of_nat 1) raw) refl
+  where
+    go : (raw : Float) → IsFinite raw → 𝟘 ≤ val raw → fl binary32 (val raw) ≡ val raw → val r ≤ val raw
+        → (b : Bool) → b ≡ f32_lt (f32_of_nat 1) raw
+        → specs.UnitF32 (cond b (f32_of_nat 1) raw) × (val r ≤ val (cond b (f32_of_nat 1) raw))
+    go _ _ _ _ _ true _ = (unit_1, lin (lit_1.1 & r1) (reify atom) unfold follows in tt)
+    go raw rawf raw0 rawfl hr_le_raw false hc =
+        let h_not_lt : ¬ (val (f32_of_nat 1) < val raw) =
+            λ h. subst T (sym hc) ((lt_iff (f32_of_nat 1) raw lit_1.0 rawf).1 h) in
+        let h1 : val raw ≤ 𝟙 = lin (stable _ _ h_not_lt & lit_1.1) (reify atom) unfold follows in tt in
+        ((rawf, raw0, h1, rawfl), hr_le_raw)
+
+-- ---- 8. `epi_flow16`
+
+epi_flow_lane : (c p : Float) → specs.UnitF32 c → specs.UnitF32 p
+    → specs.UnitF32 (model.epi_flow c p) × (model.epi_flow c p ≡ model.epi_flow c p) × (val (model.epi_flow c p) ≤ val c)
+epi_flow_lane c p hc hp =
+    let (hu, hle) = epi_flow_proof c p (hc, hp) in
+    (hu, refl, hle)
+
+pub epi_flow16_proof : needs.epi_flow16-goal
+unfolding model.epi_flow16
+epi_flow16_proof comp prob
+    ((c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15),
+     (p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15)) =
+    let l0 = epi_flow_lane comp.l0 prob.l0 c0 p0 in
+    let l1 = epi_flow_lane comp.l1 prob.l1 c1 p1 in
+    let l2 = epi_flow_lane comp.l2 prob.l2 c2 p2 in
+    let l3 = epi_flow_lane comp.l3 prob.l3 c3 p3 in
+    let l4 = epi_flow_lane comp.l4 prob.l4 c4 p4 in
+    let l5 = epi_flow_lane comp.l5 prob.l5 c5 p5 in
+    let l6 = epi_flow_lane comp.l6 prob.l6 c6 p6 in
+    let l7 = epi_flow_lane comp.l7 prob.l7 c7 p7 in
+    let l8 = epi_flow_lane comp.l8 prob.l8 c8 p8 in
+    let l9 = epi_flow_lane comp.l9 prob.l9 c9 p9 in
+    let l10 = epi_flow_lane comp.l10 prob.l10 c10 p10 in
+    let l11 = epi_flow_lane comp.l11 prob.l11 c11 p11 in
+    let l12 = epi_flow_lane comp.l12 prob.l12 c12 p12 in
+    let l13 = epi_flow_lane comp.l13 prob.l13 c13 p13 in
+    let l14 = epi_flow_lane comp.l14 prob.l14 c14 p14 in
+    let l15 = epi_flow_lane comp.l15 prob.l15 c15 p15 in
+    ((l0.0, l1.0, l2.0, l3.0, l4.0, l5.0, l6.0, l7.0,
+      l8.0, l9.0, l10.0, l11.0, l12.0, l13.0, l14.0, l15.0),
+     (l0.1, l0.2, l1.1, l1.2, l2.1, l2.2, l3.1, l3.2,
+      l4.1, l4.2, l5.1, l5.2, l6.1, l6.2, l7.1, l7.2,
+      l8.1, l8.2, l9.1, l9.2, l10.1, l10.2, l11.1, l11.2,
+      l12.1, l12.2, l13.1, l13.2, l14.1, l14.2, l15.1, l15.2))
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    epi_prob_step_ok = epi_prob_step_proof;
+    epi_foi_ok = epi_foi_proof;
+    epi_flow_ok = epi_flow_proof;
+    epi_s_next_ok = epi_s_next_proof;
+    epi_e_next_ok = epi_e_next_proof;
+    epi_i_next_ok = epi_i_next_proof;
+    epi_r_next_ok = epi_r_next_proof;
+    epi_flow16_ok = epi_flow16_proof
+}

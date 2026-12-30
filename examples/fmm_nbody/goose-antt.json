@@ -1,0 +1,70 @@
+{
+  "name": "fmm_nbody",
+  "entry": "main.goose",
+  "sources": ["fmm_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "FmmNbodySpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from GooseLogic.Proofs use F32InRange",
+    "from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, ◌≤◌, ◌<◌, ◌+◌, ◌*◌, neg",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from FmmNbodySpec use ValidSq, ValidTheta2, ValidCoord, ValidEps2, ValidSoftR2, ValidInvR, ValidInvR2, ValidMass, ValidQProd, ValidCoeff, ValidWeight, ValidCoord16, ValidSoftR2_16"
+  ],
+  "contracts": [
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_mac_accept",
+      "requires-antt": "ValidSq rad2 × ValidSq dist2 × ValidTheta2 theta2",
+      "ensures-antt": "result ≡ true → val rad2 < val theta2 * val dist2 + (1 // 1024)"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_soft_r2",
+      "requires-antt": "ValidCoord dx × ValidCoord dy × ValidCoord dz × ValidEps2 eps2",
+      "ensures-antt": "ValidSoftR2 result × (val eps2 ≤ val result)"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_pair_coeff",
+      "requires-antt": "ValidQProd q_prod × ValidInvR inv_r × ValidInvR2 inv_r2",
+      "ensures-antt": "ValidCoeff result"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_pair_force_x",
+      "requires-antt": "ValidCoord dx × ValidCoeff coeff",
+      "ensures-antt": "F32InRange (neg (131072 // 1)) (131072 // 1) result × (val dx ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_monopole_q",
+      "requires-antt": "ValidMass q_left × ValidMass q_right",
+      "ensures-antt": "F32InRange 𝟘 (2048 // 1) result × (val q_left ≤ val result) × (val q_right ≤ val result)"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_com_blend",
+      "requires-antt": "ValidCoord c_l × ValidCoord c_r × ValidWeight w_l × ValidWeight w_r × (val w_l + val w_r ≤ (1 // 1))",
+      "ensures-antt": "ValidCoord result"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_pot_term",
+      "requires-antt": "ValidMass q × ValidInvR inv_r",
+      "ensures-antt": "F32InRange 𝟘 (8192 // 1) result"
+    },
+    {
+      "file": "fmm_core.goose",
+      "func": "fmm_soft_r2_16",
+      "requires-antt": "ValidCoord16 dx × ValidCoord16 dy × ValidCoord16 dz × ValidEps2 eps2",
+      "ensures-antt": "ValidSoftR2_16 result"
+    }
+  ]
+}

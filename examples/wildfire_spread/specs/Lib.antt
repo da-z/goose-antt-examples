@@ -1,0 +1,68 @@
+-- Domain specifications for 2D Rothermel Wildfire Spread & Smoke Plume Forecasting.
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidDt : Float → Type 0
+ValidDt x = F32InRange 𝟘 (1 // 4) x
+
+abbrev pub ValidWind : Float → Type 0
+ValidWind x = F32InRange (𝟘 - (4 // 1)) (4 // 1) x
+
+abbrev pub ValidDiff : Float → Type 0
+ValidDiff x = F32InRange 𝟘 (1 // 2) x
+
+abbrev pub ValidConc : Float → Type 0
+ValidConc x = F32InRange 𝟘 (16 // 1) x
+
+abbrev pub ValidFlux : Float → Type 0
+ValidFlux x = F32InRange (𝟘 - (128 // 1)) (128 // 1) x
+
+abbrev pub ValidTemp : Float → Type 0
+ValidTemp x = F32InRange 𝟘 (16 // 1) x
+
+abbrev pub AllUnit16 : F32x16 → Type 0
+AllUnit16 v =
+    UnitF32 v.l0 × UnitF32 v.l1 × UnitF32 v.l2 × UnitF32 v.l3
+    × UnitF32 v.l4 × UnitF32 v.l5 × UnitF32 v.l6 × UnitF32 v.l7
+    × UnitF32 v.l8 × UnitF32 v.l9 × UnitF32 v.l10 × UnitF32 v.l11
+    × UnitF32 v.l12 × UnitF32 v.l13 × UnitF32 v.l14 × UnitF32 v.l15
+
+abbrev pub AllRate16 : F32x16 → Type 0
+AllRate16 v =
+    F32InRange 𝟘 (4 // 1) v.l0 × F32InRange 𝟘 (4 // 1) v.l1
+    × F32InRange 𝟘 (4 // 1) v.l2 × F32InRange 𝟘 (4 // 1) v.l3
+    × F32InRange 𝟘 (4 // 1) v.l4 × F32InRange 𝟘 (4 // 1) v.l5
+    × F32InRange 𝟘 (4 // 1) v.l6 × F32InRange 𝟘 (4 // 1) v.l7
+    × F32InRange 𝟘 (4 // 1) v.l8 × F32InRange 𝟘 (4 // 1) v.l9
+    × F32InRange 𝟘 (4 // 1) v.l10 × F32InRange 𝟘 (4 // 1) v.l11
+    × F32InRange 𝟘 (4 // 1) v.l12 × F32InRange 𝟘 (4 // 1) v.l13
+    × F32InRange 𝟘 (4 // 1) v.l14 × F32InRange 𝟘 (4 // 1) v.l15
+
+abbrev pub AllBurnEq16 : (Float → Float → Float → Float) → F32x16 → F32x16 → Float → F32x16 → Type 0
+AllBurnEq16 f fuel rate dt res =
+    (res.l0 ≡ f fuel.l0 rate.l0 dt) × (val res.l0 ≤ val fuel.l0)
+    × (res.l1 ≡ f fuel.l1 rate.l1 dt) × (val res.l1 ≤ val fuel.l1)
+    × (res.l2 ≡ f fuel.l2 rate.l2 dt) × (val res.l2 ≤ val fuel.l2)
+    × (res.l3 ≡ f fuel.l3 rate.l3 dt) × (val res.l3 ≤ val fuel.l3)
+    × (res.l4 ≡ f fuel.l4 rate.l4 dt) × (val res.l4 ≤ val fuel.l4)
+    × (res.l5 ≡ f fuel.l5 rate.l5 dt) × (val res.l5 ≤ val fuel.l5)
+    × (res.l6 ≡ f fuel.l6 rate.l6 dt) × (val res.l6 ≤ val fuel.l6)
+    × (res.l7 ≡ f fuel.l7 rate.l7 dt) × (val res.l7 ≤ val fuel.l7)
+    × (res.l8 ≡ f fuel.l8 rate.l8 dt) × (val res.l8 ≤ val fuel.l8)
+    × (res.l9 ≡ f fuel.l9 rate.l9 dt) × (val res.l9 ≤ val fuel.l9)
+    × (res.l10 ≡ f fuel.l10 rate.l10 dt) × (val res.l10 ≤ val fuel.l10)
+    × (res.l11 ≡ f fuel.l11 rate.l11 dt) × (val res.l11 ≤ val fuel.l11)
+    × (res.l12 ≡ f fuel.l12 rate.l12 dt) × (val res.l12 ≤ val fuel.l12)
+    × (res.l13 ≡ f fuel.l13 rate.l13 dt) × (val res.l13 ≤ val fuel.l13)
+    × (res.l14 ≡ f fuel.l14 rate.l14 dt) × (val res.l14 ≤ val fuel.l14)
+    × (res.l15 ≡ f fuel.l15 rate.l15 dt) × (val res.l15 ≤ val fuel.l15)

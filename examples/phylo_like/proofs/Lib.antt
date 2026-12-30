@@ -1,0 +1,359 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/phylo_like`
+-- (Pandemic-scale phylogenetic Felsenstein likelihood pruning).
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from GooseLogic.Floats use
+    Float, IsFinite, binary32, f32_add, f32_div, f32_le,
+    f32_mul, f32_of_nat, f32_sub
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use InRange, add_val, mul_val, sub_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Rounding use fl_mono, fl_of_steps
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, fl, largest, step, val
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+use PhyloSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Exact binary32 grid & range helpers
+
+step32_149 : step binary32 149 ≡ 𝟙
+step32_149 = //_same (2 ^ 149) (2 ^ 149) 1 1 (pow_pos 149) omega (omega only)
+
+step32_147 : step binary32 147 ≡ 1 // 4
+step32_147 = //_same (2 ^ 147) (2 ^ 149) 1 4 (pow_pos 149) omega (omega only)
+
+fl_nat32 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (nat n) ≡ nat n
+fl_nat32 n hn =
+    let e : nat n * step binary32 149 ≡ nat n =
+        ap (λ q. nat n * q) step32_149 ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_of_steps binary32 n 149 hn)
+
+fl_div4 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (nat n * (1 // 4)) ≡ nat n * (1 // 4)
+fl_div4 n hn =
+    let e : nat n * step binary32 147 ≡ nat n * (1 // 4) =
+        ap (λ q. nat n * q) step32_147 in
+    subst (λ q. fl binary32 q ≡ q) e (fl_of_steps binary32 n 147 hn)
+
+fl_quarter : fl binary32 (1 // 4) ≡ 1 // 4
+fl_quarter =
+    let e : nat 1 * (1 // 4) ≡ 1 // 4 = ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_div4 1 omega)
+
+fl_three_quarters : fl binary32 (3 // 4) ≡ 3 // 4
+fl_three_quarters =
+    let e : nat 3 * (1 // 4) ≡ 3 // 4 = ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_div4 3 omega)
+
+fl_frac1 : (n : ℕ) → N.◌<◌ n 16777216 → fl binary32 (n // 1) ≡ n // 1
+fl_frac1 n hn =
+    let e : nat n ≡ n // 1 = ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) e (fl_nat32 n hn)
+
+in_range32 : (q : ℚ) → (𝟘 - nat 65536) ≤ q → q ≤ nat 65536 → InRange binary32 q
+in_range32 q h0 h1 =
+    let big : nat 65536 ≤ largest binary32 =
+        lin tt (reify atom) unfold follows in tt in
+    (lin (h0 & big) (reify atom) unfold follows in tt,
+     lin (h1 & big) (reify atom) unfold follows in tt)
+
+-- ---- Reusable binary32 interval-rounding helpers
+
+fl_in_range : (x : Float) (q lo hi : ℚ)
+    → IsFinite x → val x ≡ fl binary32 q
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → lo ≤ q → q ≤ hi
+    → specs.InRange lo hi x
+fl_in_range x q lo hi xf xv flo fhi hlo hhi =
+    (xf,
+     lin (xv & fl_mono binary32 lo q hlo & flo) (reify atom) unfold follows in tt,
+     lin (xv & fl_mono binary32 q hi hhi & fhi) (reify atom) unfold follows in tt)
+
+f32_add_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo ≤ val x + val y → val x + val y ≤ hi
+    → specs.InRange lo hi (f32_add x y)
+f32_add_bound x y lo hi xf yf flo fhi hlo_big hhi_big hlo hhi =
+    let (rf, rv) = add_val binary32 x y xf yf
+        (in_range32 (val x + val y)
+            (lin (hlo & hlo_big) (reify atom) unfold follows in tt)
+            (lin (hhi & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_add x y) (val x + val y) lo hi rf rv flo fhi hlo hhi
+
+f32_sub_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo ≤ val x - val y → val x - val y ≤ hi
+    → specs.InRange lo hi (f32_sub x y)
+f32_sub_bound x y lo hi xf yf flo fhi hlo_big hhi_big hlo hhi =
+    let (rf, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin (hlo & hlo_big) (reify atom) unfold follows in tt)
+            (lin (hhi & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_sub x y) (val x - val y) lo hi rf rv flo fhi hlo hhi
+
+f32_mul_bound : (x y : Float) (lo hi : ℚ)
+    → IsFinite x → IsFinite y
+    → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi
+    → (𝟘 - nat 65536) ≤ lo → hi ≤ nat 65536
+    → lo ≤ val x * val y → val x * val y ≤ hi
+    → specs.InRange lo hi (f32_mul x y)
+f32_mul_bound x y lo hi xf yf flo fhi hlo_big hhi_big hlo hhi =
+    let (rf, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin (hlo & hlo_big) (reify atom) unfold follows in tt)
+            (lin (hhi & hhi_big) (reify atom) unfold follows in tt)) in
+    fl_in_range (f32_mul x y) (val x * val y) lo hi rf rv flo fhi hlo hhi
+
+-- ---- Algebraic inequality & composite float helpers
+
+nonneg_mul_bound : (a x A X : ℚ) → 𝟘 ≤ a → a ≤ A → 𝟘 ≤ x → x ≤ X → (𝟘 ≤ a * x) × (a * x ≤ A * X)
+nonneg_mul_bound a x A X ha0 ha1 hx0 hx1 =
+    let hAa : 𝟘 ≤ A - a = lin ha1 (reify atom) unfold follows in tt in
+    let h1 : 𝟘 ≤ (A - a) * x = lin (hAa ✕ hx0) (reify atom) unfold follows in tt in
+    let hA0 : 𝟘 ≤ A = lin (ha0 & ha1) (reify atom) unfold follows in tt in
+    let hXx : 𝟘 ≤ X - x = lin hx1 (reify atom) unfold follows in tt in
+    let h2 : 𝟘 ≤ A * (X - x) = lin (hA0 ✕ hXx) (reify atom) unfold follows in tt in
+    (lin (ha0 ✕ hx0) (reify atom) unfold follows in tt,
+     lin (h1 & h2) (reify atom) unfold follows in tt)
+
+f32_mul_unit : (x y : Float) → specs.UnitF32 x → specs.UnitF32 y → specs.UnitF32 (f32_mul x y)
+f32_mul_unit x y (xf, x0, x1) (yf, y0, y1) =
+    let (p0, p1) = nonneg_mul_bound (val x) (val y) 𝟙 𝟙 x0 x1 y0 y1 in
+    f32_mul_bound x y 𝟘 𝟙 xf yf (fl_nat32 0 omega) (fl_nat32 1 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+
+f32_dot4_bound : (p0 p1 p2 p3 l0 l1 l2 l3 : Float)
+    → specs.UnitF32 p0 → specs.UnitF32 p1 → specs.UnitF32 p2 → specs.UnitF32 p3
+    → specs.UnitF32 l0 → specs.UnitF32 l1 → specs.UnitF32 l2 → specs.UnitF32 l3
+    → specs.InRange 𝟘 (4 // 1)
+        (f32_add (f32_add (f32_mul p0 l0) (f32_mul p1 l1))
+                 (f32_add (f32_mul p2 l2) (f32_mul p3 l3)))
+f32_dot4_bound p0 p1 p2 p3 l0 l1 l2 l3 hp0 hp1 hp2 hp3 hl0 hl1 hl2 hl3 =
+    let (t0f, t0_0, t0_1) = f32_mul_unit p0 l0 hp0 hl0 in
+    let (t1f, t1_0, t1_1) = f32_mul_unit p1 l1 hp1 hl1 in
+    let (t2f, t2_0, t2_1) = f32_mul_unit p2 l2 hp2 hl2 in
+    let (t3f, t3_0, t3_1) = f32_mul_unit p3 l3 hp3 hl3 in
+    let (s01f, s01_0, s01_1) = f32_add_bound (f32_mul p0 l0) (f32_mul p1 l1)
+        𝟘 (2 // 1) t0f t1f (fl_nat32 0 omega) (fl_frac1 2 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (t0_0 & t1_0) (reify atom) unfold follows in tt)
+        (lin (t0_1 & t1_1) (reify atom) unfold follows in tt) in
+    let (s23f, s23_0, s23_1) = f32_add_bound (f32_mul p2 l2) (f32_mul p3 l3)
+        𝟘 (2 // 1) t2f t3f (fl_nat32 0 omega) (fl_frac1 2 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (t2_0 & t3_0) (reify atom) unfold follows in tt)
+        (lin (t2_1 & t3_1) (reify atom) unfold follows in tt) in
+    f32_add_bound (f32_add (f32_mul p0 l0) (f32_mul p1 l1))
+                  (f32_add (f32_mul p2 l2) (f32_mul p3 l3))
+        𝟘 (4 // 1) s01f s23f (fl_nat32 0 omega) (fl_frac1 4 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (s01_0 & s23_0) (reify atom) unfold follows in tt)
+        (lin (s01_1 & s23_1) (reify atom) unfold follows in tt)
+
+fmax2_props : (a b : Float) → IsFinite a → IsFinite b
+    → let m = cond (f32_le b a) a b in
+      IsFinite m × ((m ≡ a) ⊎ (m ≡ b))
+fmax2_props a b af bf = go (f32_le b a)
+  where
+    go : (c : Bool) → let m = cond c a b in IsFinite m × ((m ≡ a) ⊎ (m ≡ b))
+    go true  = (af, inl refl)
+    go false = (bf, inr refl)
+
+-- ---- Concrete literal facts
+
+lit_quarter : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 4)) (1 // 4)
+unfolding val
+lit_quarter = (tt, ring (reify atom) unfold alike in tt)
+
+lit_three_quarters : HasVal (f32_div (f32_of_nat 3) (f32_of_nat 4)) (3 // 4)
+unfolding val
+lit_three_quarters = (tt, ring (reify atom) unfold alike in tt)
+
+lit_eps : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 65536)) (1 // 65536)
+unfolding val
+lit_eps = (tt, ring (reify atom) unfold alike in tt)
+
+lit_65536 : HasVal (f32_of_nat 65536) (nat 65536)
+unfolding val
+lit_65536 = (tt, ring (reify atom) unfold alike in tt)
+
+-- ---- 1. `phylo_jc_diag`
+
+pub phylo_jc_diag_proof : needs.phylo_jc_diag-goal
+unfolding model.phylo_jc_diag
+phylo_jc_diag_proof e_decay (ef, e0, e1) =
+    let q14 = f32_div (f32_of_nat 1) (f32_of_nat 4) in
+    let q34 = f32_div (f32_of_nat 3) (f32_of_nat 4) in
+    let emul : val q34 * val e_decay ≡ (3 // 4) * val e_decay =
+        lin (multiple (val e_decay) lit_three_quarters.1) (reify atom) unfold follows in tt in
+    let (pf, p0, p1) = f32_mul_bound q34 e_decay 𝟘 (3 // 4)
+        lit_three_quarters.0 ef (fl_nat32 0 omega) fl_three_quarters
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (e0 & emul) (reify atom) unfold follows in tt)
+        (lin (e1 & emul) (reify atom) unfold follows in tt) in
+    f32_add_bound q14 (f32_mul q34 e_decay) (1 // 4) 𝟙
+        lit_quarter.0 pf fl_quarter (fl_nat32 1 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_quarter.1 & p0) (reify atom) unfold follows in tt)
+        (lin (lit_quarter.1 & p1) (reify atom) unfold follows in tt)
+
+-- ---- 2. `phylo_jc_off`
+
+pub phylo_jc_off_proof : needs.phylo_jc_off-goal
+unfolding model.phylo_jc_off
+phylo_jc_off_proof e_decay (ef, e0, e1) =
+    let q14 = f32_div (f32_of_nat 1) (f32_of_nat 4) in
+    let emul : val q14 * val e_decay ≡ (1 // 4) * val e_decay =
+        lin (multiple (val e_decay) lit_quarter.1) (reify atom) unfold follows in tt in
+    let (pf, p0, p1) = f32_mul_bound q14 e_decay 𝟘 (1 // 4)
+        lit_quarter.0 ef (fl_nat32 0 omega) fl_quarter
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (e0 & emul) (reify atom) unfold follows in tt)
+        (lin (e1 & emul) (reify atom) unfold follows in tt) in
+    f32_sub_bound q14 (f32_mul q14 e_decay) 𝟘 (1 // 4)
+        lit_quarter.0 pf (fl_nat32 0 omega) fl_quarter
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_quarter.1 & p1) (reify atom) unfold follows in tt)
+        (lin (lit_quarter.1 & p0) (reify atom) unfold follows in tt)
+
+-- ---- 3. `phylo_dot4`
+
+pub phylo_dot4_proof : needs.phylo_dot4-goal
+unfolding model.phylo_dot4
+phylo_dot4_proof p0 p1 p2 p3 l0 l1 l2 l3 (hp0, hp1, hp2, hp3, hl0, hl1, hl2, hl3) =
+    f32_dot4_bound p0 p1 p2 p3 l0 l1 l2 l3 hp0 hp1 hp2 hp3 hl0 hl1 hl2 hl3
+
+-- ---- 4. `phylo_node_state`
+
+pub phylo_node_state_proof : needs.phylo_node_state-goal
+unfolding model.phylo_node_state
+phylo_node_state_proof sum_l sum_r ((lf, l0, l1), (rf, r0, r1)) =
+    let (p0, p1) = nonneg_mul_bound (val sum_l) (val sum_r) (4 // 1) (4 // 1) l0 l1 r0 r1 in
+    f32_mul_bound sum_l sum_r 𝟘 (16 // 1) lf rf (fl_nat32 0 omega) (fl_frac1 16 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+
+-- ---- 5. `phylo_site_like`
+
+pub phylo_site_like_proof : needs.phylo_site_like-goal
+unfolding model.phylo_site_like
+phylo_site_like_proof pi0 pi1 pi2 pi3 l0 l1 l2 l3 (hp0, hp1, hp2, hp3, hl0, hl1, hl2, hl3) =
+    f32_dot4_bound pi0 pi1 pi2 pi3 l0 l1 l2 l3 hp0 hp1 hp2 hp3 hl0 hl1 hl2 hl3
+
+-- ---- 6. `phylo_needs_rescale`
+
+pub phylo_needs_rescale_proof : needs.phylo_needs_rescale-goal
+unfolding model.phylo_needs_rescale
+phylo_needs_rescale_proof l0 l1 l2 l3 ((f0, _, _), (f1, _, _), (f2, _, _), (f3, _, _)) hfalse =
+    let m01 = cond (f32_le l1 l0) l0 l1 in
+    let m23 = cond (f32_le l3 l2) l2 l3 in
+    let mx  = cond (f32_le m23 m01) m01 m23 in
+    let eps = f32_div (f32_of_nat 1) (f32_of_nat 65536) in
+    let (fm01, em01) = fmax2_props l0 l1 f0 f1 in
+    let (fm23, em23) = fmax2_props l2 l3 f2 f3 in
+    let (fmx,  emx)  = fmax2_props m01 m23 fm01 fm23 in
+    let h_not_lt : ¬ (val mx < val eps) =
+        λ h. subst T hfalse ((lt_iff mx eps fmx lit_eps.0).1 h) in
+    let hmx : (1 // 65536) ≤ val mx =
+        lin (h_not_lt & lit_eps.1) (reify atom) unfold follows in tt in
+    dispatch_mx emx em01 em23 hmx
+  where
+    dispatch_m01 : {m : Float} → ((m ≡ l0) ⊎ (m ≡ l1)) → (1 // 65536) ≤ val m
+        → ((1 // 65536) ≤ val l0) ⊎ ((1 // 65536) ≤ val l1) ⊎ ((1 // 65536) ≤ val l2) ⊎ ((1 // 65536) ≤ val l3)
+    dispatch_m01 (inl e) h = inl (subst (λ x. (1 // 65536) ≤ val x) e h)
+    dispatch_m01 (inr e) h = inr (inl (subst (λ x. (1 // 65536) ≤ val x) e h))
+
+    dispatch_m23 : {m : Float} → ((m ≡ l2) ⊎ (m ≡ l3)) → (1 // 65536) ≤ val m
+        → ((1 // 65536) ≤ val l0) ⊎ ((1 // 65536) ≤ val l1) ⊎ ((1 // 65536) ≤ val l2) ⊎ ((1 // 65536) ≤ val l3)
+    dispatch_m23 (inl e) h = inr (inr (inl (subst (λ x. (1 // 65536) ≤ val x) e h)))
+    dispatch_m23 (inr e) h = inr (inr (inr (subst (λ x. (1 // 65536) ≤ val x) e h)))
+
+    dispatch_mx : {m01 m23 mx : Float}
+        → ((mx ≡ m01) ⊎ (mx ≡ m23))
+        → ((m01 ≡ l0) ⊎ (m01 ≡ l1))
+        → ((m23 ≡ l2) ⊎ (m23 ≡ l3))
+        → (1 // 65536) ≤ val mx
+        → ((1 // 65536) ≤ val l0) ⊎ ((1 // 65536) ≤ val l1) ⊎ ((1 // 65536) ≤ val l2) ⊎ ((1 // 65536) ≤ val l3)
+    dispatch_mx (inl e) em01 _ h = dispatch_m01 em01 (subst (λ x. (1 // 65536) ≤ val x) e h)
+    dispatch_mx (inr e) _ em23 h = dispatch_m23 em23 (subst (λ x. (1 // 65536) ≤ val x) e h)
+
+-- ---- 7. `phylo_rescale_up`
+
+pub phylo_rescale_up_proof : needs.phylo_rescale_up-goal
+unfolding model.phylo_rescale_up
+phylo_rescale_up_proof l (lf, l0, l1) =
+    let c = f32_of_nat 65536 in
+    let emul : val l * val c ≡ val l * nat 65536 =
+        lin (multiple (val l) lit_65536.1) (reify atom) unfold follows in tt in
+    f32_mul_bound l c 𝟘 (2 // 1) lf lit_65536.0 (fl_nat32 0 omega) (fl_frac1 2 omega)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (l0 & emul) (reify atom) unfold follows in tt)
+        (lin (l1 & emul) (reify atom) unfold follows in tt)
+
+-- ---- 8. `phylo_prune_step16`
+
+prune_lane_ok : (l0 l1 l2 l3 r0 r1 r2 r3 pl_d pl_o pr_d pr_o : Float)
+    → specs.UnitF32 l0 → specs.UnitF32 l1 → specs.UnitF32 l2 → specs.UnitF32 l3
+    → specs.UnitF32 r0 → specs.UnitF32 r1 → specs.UnitF32 r2 → specs.UnitF32 r3
+    → specs.UnitF32 pl_d → specs.UnitF32 pl_o → specs.UnitF32 pr_d → specs.UnitF32 pr_o
+    → specs.InRange 𝟘 (16 // 1)
+        (model.phylo_node_state
+            (model.phylo_dot4 pl_d pl_o pl_o pl_o l0 l1 l2 l3)
+            (model.phylo_dot4 pr_d pr_o pr_o pr_o r0 r1 r2 r3))
+prune_lane_ok l0 l1 l2 l3 r0 r1 r2 r3 pl_d pl_o pr_d pr_o
+    hl0 hl1 hl2 hl3 hr0 hr1 hr2 hr3 hpl_d hpl_o hpr_d hpr_o =
+    let hsl = phylo_dot4_proof pl_d pl_o pl_o pl_o l0 l1 l2 l3
+        (hpl_d, hpl_o, hpl_o, hpl_o, hl0, hl1, hl2, hl3) in
+    let hsr = phylo_dot4_proof pr_d pr_o pr_o pr_o r0 r1 r2 r3
+        (hpr_d, hpr_o, hpr_o, hpr_o, hr0, hr1, hr2, hr3) in
+    phylo_node_state_proof
+        (model.phylo_dot4 pl_d pl_o pl_o pl_o l0 l1 l2 l3)
+        (model.phylo_dot4 pr_d pr_o pr_o pr_o r0 r1 r2 r3)
+        (hsl, hsr)
+
+pub phylo_prune_step16_proof : needs.phylo_prune_step16-goal
+unfolding model.phylo_prune_step16
+phylo_prune_step16_proof l0 l1 l2 l3 r0 r1 r2 r3 pl_d pl_o pr_d pr_o
+    (hl0, hl1, hl2, hl3, hr0, hr1, hr2, hr3, hpl_d, hpl_o, hpr_d, hpr_o) =
+    ((prune_lane_ok l0.l0  l1.l0  l2.l0  l3.l0  r0.l0  r1.l0  r2.l0  r3.l0  pl_d pl_o pr_d pr_o hl0.0  hl1.0  hl2.0  hl3.0  hr0.0  hr1.0  hr2.0  hr3.0  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l1  l1.l1  l2.l1  l3.l1  r0.l1  r1.l1  r2.l1  r3.l1  pl_d pl_o pr_d pr_o hl0.1  hl1.1  hl2.1  hl3.1  hr0.1  hr1.1  hr2.1  hr3.1  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l2  l1.l2  l2.l2  l3.l2  r0.l2  r1.l2  r2.l2  r3.l2  pl_d pl_o pr_d pr_o hl0.2  hl1.2  hl2.2  hl3.2  hr0.2  hr1.2  hr2.2  hr3.2  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l3  l1.l3  l2.l3  l3.l3  r0.l3  r1.l3  r2.l3  r3.l3  pl_d pl_o pr_d pr_o hl0.3  hl1.3  hl2.3  hl3.3  hr0.3  hr1.3  hr2.3  hr3.3  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l4  l1.l4  l2.l4  l3.l4  r0.l4  r1.l4  r2.l4  r3.l4  pl_d pl_o pr_d pr_o hl0.4  hl1.4  hl2.4  hl3.4  hr0.4  hr1.4  hr2.4  hr3.4  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l5  l1.l5  l2.l5  l3.l5  r0.l5  r1.l5  r2.l5  r3.l5  pl_d pl_o pr_d pr_o hl0.5  hl1.5  hl2.5  hl3.5  hr0.5  hr1.5  hr2.5  hr3.5  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l6  l1.l6  l2.l6  l3.l6  r0.l6  r1.l6  r2.l6  r3.l6  pl_d pl_o pr_d pr_o hl0.6  hl1.6  hl2.6  hl3.6  hr0.6  hr1.6  hr2.6  hr3.6  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l7  l1.l7  l2.l7  l3.l7  r0.l7  r1.l7  r2.l7  r3.l7  pl_d pl_o pr_d pr_o hl0.7  hl1.7  hl2.7  hl3.7  hr0.7  hr1.7  hr2.7  hr3.7  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l8  l1.l8  l2.l8  l3.l8  r0.l8  r1.l8  r2.l8  r3.l8  pl_d pl_o pr_d pr_o hl0.8  hl1.8  hl2.8  hl3.8  hr0.8  hr1.8  hr2.8  hr3.8  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l9  l1.l9  l2.l9  l3.l9  r0.l9  r1.l9  r2.l9  r3.l9  pl_d pl_o pr_d pr_o hl0.9  hl1.9  hl2.9  hl3.9  hr0.9  hr1.9  hr2.9  hr3.9  hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l10 l1.l10 l2.l10 l3.l10 r0.l10 r1.l10 r2.l10 r3.l10 pl_d pl_o pr_d pr_o hl0.10 hl1.10 hl2.10 hl3.10 hr0.10 hr1.10 hr2.10 hr3.10 hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l11 l1.l11 l2.l11 l3.l11 r0.l11 r1.l11 r2.l11 r3.l11 pl_d pl_o pr_d pr_o hl0.11 hl1.11 hl2.11 hl3.11 hr0.11 hr1.11 hr2.11 hr3.11 hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l12 l1.l12 l2.l12 l3.l12 r0.l12 r1.l12 r2.l12 r3.l12 pl_d pl_o pr_d pr_o hl0.12 hl1.12 hl2.12 hl3.12 hr0.12 hr1.12 hr2.12 hr3.12 hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l13 l1.l13 l2.l13 l3.l13 r0.l13 r1.l13 r2.l13 r3.l13 pl_d pl_o pr_d pr_o hl0.13 hl1.13 hl2.13 hl3.13 hr0.13 hr1.13 hr2.13 hr3.13 hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l14 l1.l14 l2.l14 l3.l14 r0.l14 r1.l14 r2.l14 r3.l14 pl_d pl_o pr_d pr_o hl0.14 hl1.14 hl2.14 hl3.14 hr0.14 hr1.14 hr2.14 hr3.14 hpl_d hpl_o hpr_d hpr_o,
+      prune_lane_ok l0.l15 l1.l15 l2.l15 l3.l15 r0.l15 r1.l15 r2.l15 r3.l15 pl_d pl_o pr_d pr_o hl0.15 hl1.15 hl2.15 hl3.15 hr0.15 hr1.15 hr2.15 hr3.15 hpl_d hpl_o hpr_d hpr_o),
+     refl, refl)
+
+-- ---- Complete proof record
+
+pub verified : needs.AllVerified
+verified = record {
+    phylo_jc_diag_ok = phylo_jc_diag_proof;
+    phylo_jc_off_ok = phylo_jc_off_proof;
+    phylo_dot4_ok = phylo_dot4_proof;
+    phylo_node_state_ok = phylo_node_state_proof;
+    phylo_site_like_ok = phylo_site_like_proof;
+    phylo_needs_rescale_ok = phylo_needs_rescale_proof;
+    phylo_rescale_up_ok = phylo_rescale_up_proof;
+    phylo_prune_step16_ok = phylo_prune_step16_proof
+}

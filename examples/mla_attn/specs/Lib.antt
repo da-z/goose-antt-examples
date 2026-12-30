@@ -1,0 +1,67 @@
+-- DeepSeek Multi-Head Latent Attention (MLA) with Matrix Absorption specifications (zero axioms).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleFloats.Value use val
+from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, ◌<◌, neg
+
+abbrev pub ValidLatent : Float → Type 0
+ValidLatent x = F32InRange (neg (4 // 1)) (4 // 1) x
+
+abbrev pub ValidWeight : Float → Type 0
+ValidWeight x = F32InRange (neg 𝟙) 𝟙 x
+
+abbrev pub ValidAcc : Float → Type 0
+ValidAcc x = F32InRange (neg (60 // 1)) (60 // 1) x
+
+abbrev pub ValidAccOut : Float → Type 0
+ValidAccOut x = F32InRange (neg (68 // 1)) (68 // 1) x
+
+abbrev pub ValidDot : Float → Type 0
+ValidDot x = F32InRange (neg (128 // 1)) (128 // 1) x
+
+abbrev pub ValidInvSqrt : Float → Type 0
+ValidInvSqrt x = F32InRange 𝟘 (1 // 8) x
+
+abbrev pub ValidLogit : Float → Type 0
+ValidLogit x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+abbrev pub ValidNegLogit : Float → Type 0
+ValidNegLogit x = F32InRange (neg (16 // 1)) 𝟘 x
+
+abbrev pub ValidExpOut : Float → Type 0
+ValidExpOut x = (𝟘 < val x) × F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidProb01 : Float → Type 0
+ValidProb01 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidSumP : Float → Type 0
+ValidSumP x = F32InRange 𝟘 (8192 // 1) x
+
+abbrev pub ValidEps : Float → Type 0
+ValidEps x = F32InRange (1 // 1024) 𝟙 x
+
+abbrev pub ValidDenom : Float → Type 0
+ValidDenom x = F32InRange (1 // 1024) (8192 // 1) x
+
+abbrev pub ValidRaw : Float → Type 0
+ValidRaw x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidAcc16 : F32x16 → Type 0
+ValidAcc16 v = All16 ValidAcc v
+
+abbrev pub ValidProb01_16 : F32x16 → Type 0
+ValidProb01_16 v = All16 ValidProb01 v
+
+abbrev pub ValidLatent16 : F32x16 → Type 0
+ValidLatent16 v = All16 ValidLatent v
+
+abbrev pub ValidAccOut16 : F32x16 → Type 0
+ValidAccOut16 v = All16 ValidAccOut v

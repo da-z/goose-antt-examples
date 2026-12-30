@@ -1,0 +1,51 @@
+-- Verified 3D Geometric Multigrid V-Cycle Poisson Solver specifications (zero axioms).
+
+from GooseLogic.Floats use Float, F32x16
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, neg
+
+-- Field value / coarse correction in [-16, 16]
+abbrev pub ValidField : Float → Type 0
+ValidField x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Sum of 6 neighbors in [-96, 96]
+abbrev pub ValidNbSum : Float → Type 0
+ValidNbSum x = F32InRange (neg (96 // 1)) (96 // 1) x
+
+-- RHS forcing term f in [-256, 256]
+abbrev pub ValidRhs : Float → Type 0
+ValidRhs x = F32InRange (neg (256 // 1)) (256 // 1) x
+
+-- Grid spacing squared h^2 in [0, 1/4]
+abbrev pub ValidH2 : Float → Type 0
+ValidH2 x = F32InRange 𝟘 (1 // 4) x
+
+-- Scaled residual / correction output in [-256, 256]
+abbrev pub ValidRes : Float → Type 0
+ValidRes x = F32InRange (neg (256 // 1)) (256 // 1) x
+
+-- Non-negative squared norm / tolerance in [0, 256]
+abbrev pub ValidNormSq : Float → Type 0
+ValidNormSq x = F32InRange 𝟘 (256 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD Red-Black Gauss-Seidel
+abbrev pub ValidNbSum16 : F32x16 → Type 0
+ValidNbSum16 v =
+  ValidNbSum v.l0 × ValidNbSum v.l1 × ValidNbSum v.l2 × ValidNbSum v.l3
+  × ValidNbSum v.l4 × ValidNbSum v.l5 × ValidNbSum v.l6 × ValidNbSum v.l7
+  × ValidNbSum v.l8 × ValidNbSum v.l9 × ValidNbSum v.l10 × ValidNbSum v.l11
+  × ValidNbSum v.l12 × ValidNbSum v.l13 × ValidNbSum v.l14 × ValidNbSum v.l15
+
+abbrev pub ValidRhs16 : F32x16 → Type 0
+ValidRhs16 v =
+  ValidRhs v.l0 × ValidRhs v.l1 × ValidRhs v.l2 × ValidRhs v.l3
+  × ValidRhs v.l4 × ValidRhs v.l5 × ValidRhs v.l6 × ValidRhs v.l7
+  × ValidRhs v.l8 × ValidRhs v.l9 × ValidRhs v.l10 × ValidRhs v.l11
+  × ValidRhs v.l12 × ValidRhs v.l13 × ValidRhs v.l14 × ValidRhs v.l15
+
+abbrev pub ValidOut16 : F32x16 → Type 0
+ValidOut16 v =
+  ValidRes v.l0 × ValidRes v.l1 × ValidRes v.l2 × ValidRes v.l3
+  × ValidRes v.l4 × ValidRes v.l5 × ValidRes v.l6 × ValidRes v.l7
+  × ValidRes v.l8 × ValidRes v.l9 × ValidRes v.l10 × ValidRes v.l11
+  × ValidRes v.l12 × ValidRes v.l13 × ValidRes v.l14 × ValidRes v.l15

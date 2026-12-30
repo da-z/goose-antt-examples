@@ -1,0 +1,52 @@
+-- Domain specifications for Goose-Torch (AnTT-verified deep learning primitives).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub ValidAct : Float → Type 0
+ValidAct x = F32InRange (𝟘 - (64 // 1)) (64 // 1) x
+
+abbrev pub ValidPosAct : Float → Type 0
+ValidPosAct x = F32InRange 𝟘 (64 // 1) x
+
+abbrev pub ValidEps : Float → Type 0
+ValidEps x = F32InRange (1 // 4096) 𝟙 x
+
+abbrev pub AllAct16 : F32x16 → Type 0
+AllAct16 v =
+    ValidAct v.l0 × ValidAct v.l1 × ValidAct v.l2 × ValidAct v.l3
+    × ValidAct v.l4 × ValidAct v.l5 × ValidAct v.l6 × ValidAct v.l7
+    × ValidAct v.l8 × ValidAct v.l9 × ValidAct v.l10 × ValidAct v.l11
+    × ValidAct v.l12 × ValidAct v.l13 × ValidAct v.l14 × ValidAct v.l15
+
+abbrev pub AllPosAct16 : F32x16 → Type 0
+AllPosAct16 v =
+    ValidPosAct v.l0 × ValidPosAct v.l1 × ValidPosAct v.l2 × ValidPosAct v.l3
+    × ValidPosAct v.l4 × ValidPosAct v.l5 × ValidPosAct v.l6 × ValidPosAct v.l7
+    × ValidPosAct v.l8 × ValidPosAct v.l9 × ValidPosAct v.l10 × ValidPosAct v.l11
+    × ValidPosAct v.l12 × ValidPosAct v.l13 × ValidPosAct v.l14 × ValidPosAct v.l15
+
+abbrev pub AllReluEq16 : (Float → Float) → F32x16 → F32x16 → Type 0
+AllReluEq16 f x res =
+    (res.l0 ≡ f x.l0) × (val x.l0 ≤ val res.l0)
+    × (res.l1 ≡ f x.l1) × (val x.l1 ≤ val res.l1)
+    × (res.l2 ≡ f x.l2) × (val x.l2 ≤ val res.l2)
+    × (res.l3 ≡ f x.l3) × (val x.l3 ≤ val res.l3)
+    × (res.l4 ≡ f x.l4) × (val x.l4 ≤ val res.l4)
+    × (res.l5 ≡ f x.l5) × (val x.l5 ≤ val res.l5)
+    × (res.l6 ≡ f x.l6) × (val x.l6 ≤ val res.l6)
+    × (res.l7 ≡ f x.l7) × (val x.l7 ≤ val res.l7)
+    × (res.l8 ≡ f x.l8) × (val x.l8 ≤ val res.l8)
+    × (res.l9 ≡ f x.l9) × (val x.l9 ≤ val res.l9)
+    × (res.l10 ≡ f x.l10) × (val x.l10 ≤ val res.l10)
+    × (res.l11 ≡ f x.l11) × (val x.l11 ≤ val res.l11)
+    × (res.l12 ≡ f x.l12) × (val x.l12 ≤ val res.l12)
+    × (res.l13 ≡ f x.l13) × (val x.l13 ≤ val res.l13)
+    × (res.l14 ≡ f x.l14) × (val x.l14 ≤ val res.l14)
+    × (res.l15 ≡ f x.l15) × (val x.l15 ≤ val res.l15)

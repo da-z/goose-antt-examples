@@ -1,0 +1,490 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/protein_evo`
+-- (AlphaFold2/3 Evoformer Triangle Multiplicative Update & Invariant Point Attention).
+
+from Prim.Native.Nat use ◌^◌
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul, f32_neg, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_sub_bound,
+    fl_0, fl_1, fl_4, fl_16, fl_32, fl_64, fl_256, fl_512, fl_half, fl_in_range, fl_int,
+    in_range32, nonneg_mul_bound, sq_bound, sym_mul_sym
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, div_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Rounding use fl-neg, fl_error, fl_of_steps
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, fl, step, underflow_error, unit_error, val
+from reals.Rational.Rat use abs, computes, inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable, ℚ_algebra
+use reals.Solver.Order as Ord
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use ProteinEvoSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, dyadic bounds, and exactness helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+step32_137 : step binary32 137 ≡ 1 // 4096
+step32_137 = //_same (2 ^ 137) (2 ^ 149) 1 4096 (pow_pos 149) omega (omega only)
+
+fl_1_4096 : fl binary32 (1 // 4096) ≡ 1 // 4096
+fl_1_4096 =
+    let e : nat 1 * step binary32 137 ≡ 1 // 4096 =
+        ap (λ r. nat 1 * r) step32_137 ∙ ring (reify atom) unfold alike in tt in
+    subst (λ r. fl binary32 r ≡ r) e (fl_of_steps binary32 1 137 omega)
+
+fl_255 : fl binary32 (255 // 1) ≡ 255 // 1
+fl_255 = fl_int 255 omega (255 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_272 : fl binary32 (272 // 1) ≡ 272 // 1
+fl_272 = fl_int 272 omega (272 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_768 : fl binary32 (768 // 1) ≡ 768 // 1
+fl_768 = fl_int 768 omega (768 // 1) (ring (reify atom) unfold alike in tt)
+
+u_err_nonneg : 𝟘 ≤ unit_error binary32
+unfolding computes
+u_err_nonneg = tt
+
+u_err_le : unit_error binary32 ≤ 1 // 1024
+unfolding computes
+u_err_le = tt
+
+uf_err_le : underflow_error binary32 ≤ 1 // 1024
+unfolding computes
+uf_err_le = tt
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_half : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 2)) (1 // 2)
+unfolding val
+lit_half = (tt, ring (reify atom) unfold alike in tt)
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+abbrev one32 : Float
+one32 = f32_of_nat 1
+
+abbrev half32 : Float
+half32 = f32_div one32 (f32_of_nat 2)
+
+in_range_0 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+in_range_0 lo hi flo fhi hlo hhi =
+    fl_in_range z32 𝟘 lo hi lit_0.0 (lit_0.1 ∙ sym fl_0) flo fhi hlo hhi
+
+in_range_1 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟙 → 𝟙 ≤ hi → F32InRange lo hi one32
+in_range_1 lo hi flo fhi hlo hhi =
+    fl_in_range one32 𝟙 lo hi lit_1.0 (lit_1.1 ∙ sym fl_1) flo fhi hlo hhi
+
+unit_0 : specs.UnitF32 z32
+unit_0 = in_range_0 𝟘 𝟙 fl_0 fl_1
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+valid_act_0 : specs.ValidAct z32
+valid_act_0 = in_range_0 (neg (16 // 1)) (16 // 1) (fl_neg (16 // 1) fl_16) fl_16
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+f32_sym_mul_unit : (x u : Float) (A : ℚ)
+    → F32InRange (neg A) A x → specs.UnitF32 u
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul x u)
+f32_sym_mul_unit x u A (xf, hx0, hx1, _) (uf, hu0, hu1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val x) (val u) A 𝟙 hA0
+        (lin tt (reify atom) unfold follows in tt)
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hu0 (reify atom) unfold follows in tt) hu1 in
+    f32_mul_bound x u (neg A) A xf uf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_unit_mul_sym : (u x : Float) (A : ℚ)
+    → specs.UnitF32 u → F32InRange (neg A) A x
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul u x)
+f32_unit_mul_sym u x A (uf, hu0, hu1, _) (xf, hx0, hx1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val u) (val x) 𝟙 A
+        (lin tt (reify atom) unfold follows in tt) hA0
+        (lin hu0 (reify atom) unfold follows in tt) hu1
+        (lin hx0 (reify atom) unfold follows in tt) hx1 in
+    f32_mul_bound u x (neg A) A uf xf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_div_val_zero : (x y : Float) → IsFinite x → IsFinite y → 𝟘 < val y → val x ≡ 𝟘 → val (f32_div x y) ≡ 𝟘
+f32_div_val_zero x y xf yf hy_pos hx0 =
+    let hy_nz : ¬ (val y ≡ 𝟘) = λ heq. lin (hy_pos & heq) (reify atom) unfold follows in tt in
+    let h0 : val x / val y ≡ 𝟘 =
+        ap (λ q. q * inv (val y)) hx0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = div_val binary32 x y xf yf hy_nz
+        (in_range32 (val x / val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_add_val_right_zero : (x y : Float) → IsFinite x → IsFinite y
+    → (𝟘 - nat 65536) ≤ val x → val x ≤ nat 65536
+    → fl binary32 (val x) ≡ val x → val y ≡ 𝟘
+    → val (f32_add x y) ≡ val x
+f32_add_val_right_zero x y xf yf hx0 hx1 xfl hy0 =
+    let hsum : val x + val y ≡ val x =
+        ap (λ q. val x + q) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = add_val binary32 x y xf yf
+        (in_range32 (val x + val y)
+            (lin (hsum & hx0) (reify atom) unfold follows in tt)
+            (lin (hsum & hx1) (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) hsum ∙ xfl
+
+f32_sub_val_right_zero : (x y : Float) → IsFinite x → IsFinite y
+    → (𝟘 - nat 65536) ≤ val x → val x ≤ nat 65536
+    → fl binary32 (val x) ≡ val x → val y ≡ 𝟘
+    → val (f32_sub x y) ≡ val x
+f32_sub_val_right_zero x y xf yf hx0 hx1 xfl hy0 =
+    let hdiff : val x - val y ≡ val x =
+        ap (λ q. val x - q) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin (hdiff & hx0) (reify atom) unfold follows in tt)
+            (lin (hdiff & hx1) (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) hdiff ∙ xfl
+
+f32_abs_info : (x : Float) (M : ℚ) → F32InRange (neg M) M x
+    → let ax = cond (f32_lt x z32) (f32_neg x) x in
+      F32InRange 𝟘 M ax × (neg (val ax) ≤ val x) × (val x ≤ val ax)
+f32_abs_info x M (xf, x0, x1, xfl) = go (f32_lt x z32) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt x z32
+        → let ax = cond b (f32_neg x) x in
+          F32InRange 𝟘 M ax × (neg (val ax) ≤ val x) × (val x ≤ val ax)
+    go true hc =
+        let hlt : val x < val z32 = (lt_iff x z32 xf lit_0.0).0 (subst T hc tt) in
+        let (nxf, nxv) = neg_val x xf in
+        ((nxf,
+          lin (hlt & lit_0.1 & nxv) (reify atom) unfold follows in tt,
+          lin (x0 & nxv) (reify atom) unfold follows in tt,
+          ap (fl binary32) nxv ∙ fl_neg (val x) xfl ∙ sym nxv),
+         lin nxv (reify atom) unfold follows in tt,
+         lin (hlt & lit_0.1 & nxv) (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val x < val z32) =
+            λ h. subst T (sym hc) ((lt_iff x z32 xf lit_0.0).1 h) in
+        let hx0 : 𝟘 ≤ val x = lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        ((xf, hx0, x1, xfl),
+         lin hx0 (reify atom) unfold follows in tt,
+         lin tt (reify atom) unfold follows in tt)
+
+-- ---- 1. `evo_sigmoid_pade`
+
+pub evo_sigmoid_pade_proof : needs.evo_sigmoid_pade-goal
+unfolding model.evo_sigmoid_pade
+evo_sigmoid_pade_proof x hx =
+    let ax = cond (f32_lt x z32) (f32_neg x) x in
+    let (hax, hax_lo, hax_hi) = f32_abs_info x (16 // 1) hx in
+    let num = f32_mul half32 x in
+    let hnum_exact : val half32 * val x ≡ (1 // 2) * val x =
+        ap (λ q. q * val x) lit_half.1 in
+    let (numf, numv) = mul_val binary32 half32 x lit_half.0 hx.0
+        (in_range32 (val half32 * val x)
+            (lin (hnum_exact & hx.1) (reify atom) unfold follows in tt)
+            (lin (hnum_exact & hx.2) (reify atom) unfold follows in tt)) in
+    let habs_num : abs (val half32 * val x) ≤ 8 // 1 =
+        Ord.abs-≤ ℚ_algebra (val half32 * val x) (8 // 1)
+            (lin (hnum_exact & hx.2) (reify atom) unfold follows in tt)
+            (lin (hnum_exact & hx.1) (reify atom) unfold follows in tt) in
+    let (enum0, enum1) = fl_error binary32 (val half32 * val x) in
+    let h_unum = (nonneg_mul_bound (unit_error binary32) (abs (val half32 * val x))
+        (1 // 1024) (8 // 1) u_err_nonneg u_err_le (Ord.abs_nonneg ℚ_algebra _) habs_num).1 in
+    let hnum_lo : (1 // 2) * val x - (9 // 1024) ≤ val num =
+        lin (enum0 & enum1 & numv & hnum_exact & h_unum & uf_err_le) (reify atom) unfold follows in tt in
+    let hnum_hi : val num ≤ (1 // 2) * val x + (9 // 1024) =
+        lin (enum0 & enum1 & numv & hnum_exact & h_unum & uf_err_le) (reify atom) unfold follows in tt in
+    let d = f32_add one32 ax in
+    let hd_exact : val one32 + val ax ≡ 𝟙 + val ax =
+        ap (λ q. q + val ax) lit_1.1 in
+    let (df, dv) = add_val binary32 one32 ax lit_1.0 hax.0
+        (in_range32 (val one32 + val ax)
+            (lin (hd_exact & hax.1) (reify atom) unfold follows in tt)
+            (lin (hd_exact & hax.2) (reify atom) unfold follows in tt)) in
+    let habs_d : abs (val one32 + val ax) ≤ 17 // 1 =
+        Ord.abs-≤ ℚ_algebra (val one32 + val ax) (17 // 1)
+            (lin (hd_exact & hax.2) (reify atom) unfold follows in tt)
+            (lin (hd_exact & hax.1) (reify atom) unfold follows in tt) in
+    let (ed0, ed1) = fl_error binary32 (val one32 + val ax) in
+    let h_ud = (nonneg_mul_bound (unit_error binary32) (abs (val one32 + val ax))
+        (1 // 1024) (17 // 1) u_err_nonneg u_err_le (Ord.abs_nonneg ℚ_algebra _) habs_d).1 in
+    let hd_lo : 𝟙 + val ax - (18 // 1024) ≤ val d =
+        lin (ed0 & ed1 & dv & hd_exact & h_ud & uf_err_le) (reify atom) unfold follows in tt in
+    let hd_pos : 𝟘 < val d = lin (hd_lo & hax.1) (reify atom) unfold follows in tt in
+    let q = f32_div num d in
+    let hq : F32InRange (neg (1 // 2)) (1 // 2) q =
+        f32_div_bound num d (neg (1 // 2)) (1 // 2) numf df hd_pos
+            (fl_neg (1 // 2) fl_half) fl_half
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hnum_lo & hax_lo & hd_lo) (reify atom) unfold follows in tt)
+            (lin (hnum_hi & hax_hi & hd_lo) (reify atom) unfold follows in tt) in
+    let hres : specs.UnitF32 (f32_add half32 q) =
+        f32_add_bound half32 q 𝟘 𝟙 lit_half.0 hq.0 fl_0 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (lit_half.1 & hq.1) (reify atom) unfold follows in tt)
+            (lin (lit_half.1 & hq.2) (reify atom) unfold follows in tt) in
+    let hzero : (val x ≡ 𝟘) → val (f32_add half32 q) ≡ 1 // 2 = λ hx0.
+        let hnum0 : val num ≡ 𝟘 =
+            f32_mul_val_zero half32 x lit_half.0 hx.0
+                (ap (λ r. val half32 * r) hx0 ∙ ring (reify atom) unfold alike in tt) in
+        let hq0 : val q ≡ 𝟘 = f32_div_val_zero num d numf df hd_pos hnum0 in
+        let hsum : val half32 + val q ≡ 1 // 2 =
+            ap (λ r. r + val q) lit_half.1 ∙ ap (λ r. (1 // 2) + r) hq0
+            ∙ ring (reify atom) unfold alike in tt in
+        let (_, rv) = add_val binary32 half32 q lit_half.0 hq.0
+            (in_range32 (val half32 + val q)
+                (lin hsum (reify atom) unfold follows in tt)
+                (lin hsum (reify atom) unfold follows in tt)) in
+        rv ∙ ap (fl binary32) hsum ∙ fl_half in
+    (hres, hzero)
+
+-- ---- 2. `evo_gate_proj`
+
+pub evo_gate_proj_proof : needs.evo_gate_proj-goal
+unfolding model.evo_gate_proj model.evo_sigmoid_pade
+evo_gate_proj_proof x g_logit (hx, hg) =
+    let sig = model.evo_sigmoid_pade g_logit in
+    let hsig : specs.UnitF32 sig = (evo_sigmoid_pade_proof g_logit hg).0 in
+    let hres : specs.ValidAct (f32_mul x sig) =
+        f32_sym_mul_unit x sig (16 // 1) hx hsig fl_16
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hzero : (val x ≡ 𝟘) → val (f32_mul x sig) ≡ 𝟘 = λ hx0.
+        f32_mul_val_zero x sig hx.0 hsig.0
+            (ap (λ r. r * val sig) hx0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 3. `evo_tri_term`
+
+pub evo_tri_term_proof : needs.evo_tri_term-goal
+unfolding model.evo_tri_term
+evo_tri_term_proof a b (ha, hb) =
+    let (p0, p1) = sym_mul_sym (val a) (val b) (16 // 1) (16 // 1)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin ha.1 (reify atom) unfold follows in tt) ha.2
+        (lin hb.1 (reify atom) unfold follows in tt) hb.2 in
+    let hres : specs.InRange (neg (256 // 1)) (256 // 1) (f32_mul a b) =
+        f32_mul_bound a b (neg (256 // 1)) (256 // 1) ha.0 hb.0 (fl_neg (256 // 1) fl_256) fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin p0 (reify atom) unfold follows in tt)
+            (lin p1 (reify atom) unfold follows in tt) in
+    let hzero : (val a ≡ 𝟘) → val (f32_mul a b) ≡ 𝟘 = λ ha0.
+        f32_mul_val_zero a b ha.0 hb.0
+            (ap (λ r. r * val b) ha0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 4. `evo_ln_denom`
+
+pub evo_ln_denom_proof : needs.evo_ln_denom-goal
+unfolding model.evo_ln_denom
+evo_ln_denom_proof var_sq eps (hvar, heps) =
+    f32_add_bound var_sq eps (1 // 4096) (256 // 1) hvar.0 heps.0 fl_1_4096 fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hvar.1 & heps.1) (reify atom) unfold follows in tt)
+        (lin (hvar.2 & heps.2) (reify atom) unfold follows in tt)
+
+-- ---- 5. `evo_dist_sq`
+
+f32_sq_16 : (x : Float) → specs.ValidAct x → F32InRange 𝟘 (256 // 1) (f32_mul x x)
+f32_sq_16 x (xf, hx0, hx1, _) =
+    let (sq0, sq1) = sq_bound (val x) (16 // 1)
+        (lin hx0 (reify atom) unfold follows in tt) hx1 in
+    f32_mul_bound x x 𝟘 (256 // 1) xf xf fl_0 fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        sq0 (lin sq1 (reify atom) unfold follows in tt)
+
+pub evo_dist_sq_proof : needs.evo_dist_sq-goal
+unfolding model.evo_dist_sq
+evo_dist_sq_proof dx dy dz (hdx, hdy, hdz) =
+    let x2 = f32_mul dx dx in
+    let y2 = f32_mul dy dy in
+    let z2 = f32_mul dz dz in
+    let hx2 = f32_sq_16 dx hdx in
+    let hy2 = f32_sq_16 dy hdy in
+    let hz2 = f32_sq_16 dz hdz in
+    let sxy = f32_add x2 y2 in
+    let hsxy : F32InRange 𝟘 (512 // 1) sxy =
+        f32_add_bound x2 y2 𝟘 (512 // 1) hx2.0 hy2.0 fl_0 fl_512
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hx2.1 & hy2.1) (reify atom) unfold follows in tt)
+            (lin (hx2.2 & hy2.2) (reify atom) unfold follows in tt) in
+    let hres : specs.InRange 𝟘 (768 // 1) (f32_add sxy z2) =
+        f32_add_bound sxy z2 𝟘 (768 // 1) hsxy.0 hz2.0 fl_0 fl_768
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hsxy.1 & hz2.1) (reify atom) unfold follows in tt)
+            (lin (hsxy.2 & hz2.2) (reify atom) unfold follows in tt) in
+    let hzero : (val dx ≡ 𝟘) → (val dy ≡ 𝟘) → (val dz ≡ 𝟘) → val (f32_add sxy z2) ≡ 𝟘 =
+        λ hx0 hy0 hz0.
+        let hx20 : val x2 ≡ 𝟘 = f32_mul_val_zero dx dx hdx.0 hdx.0
+            (ap (λ r. r * val dx) hx0 ∙ ring (reify atom) unfold alike in tt) in
+        let hy20 : val y2 ≡ 𝟘 = f32_mul_val_zero dy dy hdy.0 hdy.0
+            (ap (λ r. r * val dy) hy0 ∙ ring (reify atom) unfold alike in tt) in
+        let hz20 : val z2 ≡ 𝟘 = f32_mul_val_zero dz dz hdz.0 hdz.0
+            (ap (λ r. r * val dz) hz0 ∙ ring (reify atom) unfold alike in tt) in
+        let hsxy0 : val sxy ≡ 𝟘 =
+            f32_add_val_right_zero x2 y2 hx2.0 hy2.0
+                (lin hx2.1 (reify atom) unfold follows in tt)
+                (lin hx2.2 (reify atom) unfold follows in tt)
+                hx2.3 hy20 ∙ hx20 in
+        f32_add_val_right_zero sxy z2 hsxy.0 hz2.0
+            (lin hsxy.1 (reify atom) unfold follows in tt)
+            (lin hsxy.2 (reify atom) unfold follows in tt)
+            hsxy.3 hz20 ∙ hsxy0 in
+    (hres, hzero)
+
+-- ---- 6. `evo_ipa_logit`
+
+pub evo_ipa_logit_proof : needs.evo_ipa_logit-goal
+unfolding model.evo_ipa_logit
+evo_ipa_logit_proof attn_dot dist_sq gamma (hattn, hdist, hgam) =
+    let (p0, p1) = nonneg_mul_bound (val gamma) (val dist_sq) (4 // 1) (64 // 1)
+        hgam.1 hgam.2 hdist.1 hdist.2 in
+    let p = f32_mul gamma dist_sq in
+    let hp : F32InRange 𝟘 (256 // 1) p =
+        f32_mul_bound gamma dist_sq 𝟘 (256 // 1) hgam.0 hdist.0 fl_0 fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            p0 (lin p1 (reify atom) unfold follows in tt) in
+    let hres : specs.InRange (neg (272 // 1)) (16 // 1) (f32_sub attn_dot p) =
+        f32_sub_bound attn_dot p (neg (272 // 1)) (16 // 1) hattn.0 hp.0
+            (fl_neg (272 // 1) fl_272) fl_16
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hattn.1 & hp.2) (reify atom) unfold follows in tt)
+            (lin (hattn.2 & hp.1) (reify atom) unfold follows in tt) in
+    let hzero : (val dist_sq ≡ 𝟘) → val (f32_sub attn_dot p) ≡ val attn_dot = λ hd0.
+        let hp0 : val p ≡ 𝟘 =
+            f32_mul_val_zero gamma dist_sq hgam.0 hdist.0
+                (ap (λ r. val gamma * r) hd0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_sub_val_right_zero attn_dot p hattn.0 hp.0
+            (lin hattn.1 (reify atom) unfold follows in tt)
+            (lin hattn.2 (reify atom) unfold follows in tt)
+            hattn.3 hp0 in
+    (hres, hzero)
+
+-- ---- 7. `evo_res_update`
+
+pub evo_res_update_proof : needs.evo_res_update-goal
+unfolding model.evo_res_update
+evo_res_update_proof z delta gate (hz, hdelta, hgate) =
+    let p = f32_mul gate delta in
+    let hp : F32InRange (neg (16 // 1)) (16 // 1) p =
+        f32_unit_mul_sym gate delta (16 // 1) hgate hdelta fl_16
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.InRange (neg (32 // 1)) (32 // 1) (f32_add z p) =
+        f32_add_bound z p (neg (32 // 1)) (32 // 1) hz.0 hp.0 (fl_neg (32 // 1) fl_32) fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hz.1 & hp.1) (reify atom) unfold follows in tt)
+            (lin (hz.2 & hp.2) (reify atom) unfold follows in tt) in
+    let hzero : (val gate ≡ 𝟘) → val (f32_add z p) ≡ val z = λ hg0.
+        let hp0 : val p ≡ 𝟘 =
+            f32_mul_val_zero gate delta hgate.0 hdelta.0
+                (ap (λ r. r * val delta) hg0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_add_val_right_zero z p hz.0 hp.0
+            (lin hz.1 (reify atom) unfold follows in tt)
+            (lin hz.2 (reify atom) unfold follows in tt)
+            hz.3 hp0 in
+    (hres, hzero)
+
+-- ---- 8. `evo_sigmoid_pade16`
+
+evo_sigmoid_pade_lane : (v : Float) → specs.ValidAct v
+    → specs.UnitF32 (model.evo_sigmoid_pade v)
+      × (model.evo_sigmoid_pade v ≡ model.evo_sigmoid_pade v)
+evo_sigmoid_pade_lane v hv = ((evo_sigmoid_pade_proof v hv).0, refl)
+
+pub evo_sigmoid_pade16_proof : needs.evo_sigmoid_pade16-goal
+unfolding model.evo_sigmoid_pade16 model.evo_sigmoid_pade
+evo_sigmoid_pade16_proof x (x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) =
+    let l0 = evo_sigmoid_pade_lane x.l0 x0 in
+    let l1 = evo_sigmoid_pade_lane x.l1 x1 in
+    let l2 = evo_sigmoid_pade_lane x.l2 x2 in
+    let l3 = evo_sigmoid_pade_lane x.l3 x3 in
+    let l4 = evo_sigmoid_pade_lane x.l4 x4 in
+    let l5 = evo_sigmoid_pade_lane x.l5 x5 in
+    let l6 = evo_sigmoid_pade_lane x.l6 x6 in
+    let l7 = evo_sigmoid_pade_lane x.l7 x7 in
+    let l8 = evo_sigmoid_pade_lane x.l8 x8 in
+    let l9 = evo_sigmoid_pade_lane x.l9 x9 in
+    let l10 = evo_sigmoid_pade_lane x.l10 x10 in
+    let l11 = evo_sigmoid_pade_lane x.l11 x11 in
+    let l12 = evo_sigmoid_pade_lane x.l12 x12 in
+    let l13 = evo_sigmoid_pade_lane x.l13 x13 in
+    let l14 = evo_sigmoid_pade_lane x.l14 x14 in
+    let l15 = evo_sigmoid_pade_lane x.l15 x15 in
+    ((l0.0, l1.0, l2.0, l3.0, l4.0, l5.0, l6.0, l7.0,
+      l8.0, l9.0, l10.0, l11.0, l12.0, l13.0, l14.0, l15.0),
+     (l0.1, l1.1, l2.1, l3.1, l4.1, l5.1, l6.1, l7.1,
+      l8.1, l9.1, l10.1, l11.1, l12.1, l13.1, l14.1, l15.1))
+
+-- ---- Mechanical non-vacuity witnesses
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+all_valid_act_0 : specs.AllValidAct16 z32x16
+all_valid_act_0 =
+    (valid_act_0, valid_act_0, valid_act_0, valid_act_0,
+     valid_act_0, valid_act_0, valid_act_0, valid_act_0,
+     valid_act_0, valid_act_0, valid_act_0, valid_act_0,
+     valid_act_0, valid_act_0, valid_act_0, valid_act_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    evo_sigmoid_pade_ok = evo_sigmoid_pade_proof;
+    evo_sigmoid_pade_inhabited = (z32, valid_act_0);
+    evo_gate_proj_ok = evo_gate_proj_proof;
+    evo_gate_proj_inhabited = (z32, z32, (valid_act_0, valid_act_0));
+    evo_tri_term_ok = evo_tri_term_proof;
+    evo_tri_term_inhabited = (z32, z32, (valid_act_0, valid_act_0));
+    evo_ln_denom_ok = evo_ln_denom_proof;
+    evo_ln_denom_inhabited =
+        (z32, one32,
+         (in_range_0 𝟘 (255 // 1) fl_0 fl_255
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+          in_range_1 (1 // 4096) 𝟙 fl_1_4096 fl_1
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)));
+    evo_dist_sq_ok = evo_dist_sq_proof;
+    evo_dist_sq_inhabited = (z32, z32, z32, (valid_act_0, valid_act_0, valid_act_0));
+    evo_ipa_logit_ok = evo_ipa_logit_proof;
+    evo_ipa_logit_inhabited =
+        (z32, z32, z32,
+         (valid_act_0,
+          in_range_0 𝟘 (64 // 1) fl_0 fl_64
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+          in_range_0 𝟘 (4 // 1) fl_0 fl_4
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)));
+    evo_res_update_ok = evo_res_update_proof;
+    evo_res_update_inhabited = (z32, z32, z32, (valid_act_0, valid_act_0, unit_0));
+    evo_sigmoid_pade16_ok = evo_sigmoid_pade16_proof;
+    evo_sigmoid_pade16_inhabited = (z32x16, all_valid_act_0)
+}

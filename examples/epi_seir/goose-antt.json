@@ -1,0 +1,62 @@
+{
+  "name": "epi_seir",
+  "entry": "main.goose",
+  "sources": ["epi_core.goose", "main.goose"],
+  "spec-mounts": { "EpiSeirSpec": "specs" },
+  "spec-imports": [
+    "from EpiSeirSpec use InRange, UnitF32, ValidRate, ValidDt, AllUnit16, AllFlowEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "epi_core.goose",
+      "func": "epi_prob_step",
+      "requires-antt": "ValidRate rate × ValidDt dt",
+      "ensures-antt": "UnitF32 result × ((val rate ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_foi",
+      "requires-antt": "InRange 𝟘 (8 // 1) beta × UnitF32 i_frac × InRange 𝟘 (4 // 1) contact × UnitF32 vax_eff",
+      "ensures-antt": "ValidRate result × ((val i_frac ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_flow",
+      "requires-antt": "UnitF32 comp × UnitF32 prob",
+      "ensures-antt": "UnitF32 result × (val result ≤ val comp)"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_s_next",
+      "requires-antt": "UnitF32 s × UnitF32 new_e × UnitF32 vax_flow",
+      "ensures-antt": "UnitF32 result × (val result ≤ val s)"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_e_next",
+      "requires-antt": "UnitF32 e × UnitF32 new_e × UnitF32 new_i",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_i_next",
+      "requires-antt": "UnitF32 i_cur × UnitF32 new_i × UnitF32 new_r",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_r_next",
+      "requires-antt": "UnitF32 r × UnitF32 new_r × UnitF32 vax_flow",
+      "ensures-antt": "UnitF32 result × (val r ≤ val result)"
+    },
+    {
+      "file": "epi_core.goose",
+      "func": "epi_flow16",
+      "requires-antt": "AllUnit16 comp × AllUnit16 prob",
+      "ensures-antt": "AllUnit16 result × AllFlowEq16 model.epi_flow comp prob result"
+    }
+  ]
+}

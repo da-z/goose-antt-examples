@@ -1,0 +1,67 @@
+{
+  "name": "wildfire_spread",
+  "entry": "main.goose",
+  "sources": ["wildfire_core.goose", "main.goose"],
+  "spec-mounts": {
+    "WildfireSpreadSpec": "specs"
+  },
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "proofs-dir": "proofs",
+  "spec-imports": [
+    "from WildfireSpreadSpec use InRange, UnitF32, ValidDt, ValidWind, ValidDiff, ValidConc, ValidFlux, ValidTemp, AllUnit16, AllRate16, AllBurnEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_cfl_ok",
+      "requires-antt": "ValidDt dt × InRange 𝟘 (4 // 1) u_max × InRange 𝟘 (4 // 1) inv_dx × ValidDiff diff",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_moisture_damp",
+      "requires-antt": "UnitF32 r",
+      "ensures-antt": "UnitF32 result"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_rothermel_ros",
+      "requires-antt": "InRange 𝟘 (16 // 1) ir × UnitF32 xi × InRange 𝟘 (4 // 1) phi_w × InRange 𝟘 (4 // 1) phi_s × InRange 𝟘 (4 // 1) inv_rho_q",
+      "ensures-antt": "InRange 𝟘 (1024 // 1) result × ((val ir ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_fuel_burn",
+      "requires-antt": "UnitF32 fuel × InRange 𝟘 (4 // 1) burn_rate × ValidDt dt",
+      "ensures-antt": "UnitF32 result × (val result ≤ val fuel)"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_smoke_flux",
+      "requires-antt": "ValidConc c_l × ValidConc c_r × ValidWind wind × ValidDiff diff",
+      "ensures-antt": "ValidFlux result × ((val c_l ≡ val c_r) × (val wind ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_smoke_step",
+      "requires-antt": "ValidConc c × ValidFlux fl × ValidFlux fr × ValidFlux fb × ValidFlux ft × InRange 𝟘 (4 // 1) emit × ValidDt dt_dx",
+      "ensures-antt": "ValidConc result"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_temp_step",
+      "requires-antt": "ValidTemp temp × UnitF32 burned × InRange 𝟘 (4 // 1) cool_rate × ValidDt dt",
+      "ensures-antt": "ValidTemp result"
+    },
+    {
+      "file": "wildfire_core.goose",
+      "func": "wf_fuel_burn16",
+      "requires-antt": "AllUnit16 fuel × AllRate16 burn_rate × ValidDt dt",
+      "ensures-antt": "AllUnit16 result × AllBurnEq16 model.wf_fuel_burn fuel burn_rate dt result"
+    }
+  ]
+}

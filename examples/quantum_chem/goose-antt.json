@@ -1,0 +1,87 @@
+{
+  "name": "quantum_chem",
+  "entry": "main.goose",
+  "sources": [
+    "qchem_core.goose"
+  ],
+  "spec-mounts": {
+    "QchemSpecs": "specs"
+  },
+  "spec-imports": [
+    "use QchemSpecs as specs",
+    "from GooseLogic.Floats use F32x16, Float, IsFinite",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "boys_f4_pade",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.BoysSmallT t",
+      "ensures-antt": "specs.BoysF4Out result",
+      "level": 0
+    },
+    {
+      "func": "boys_downward_step",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.BoysSmallT t × specs.UnitInterval fm × specs.UnitInterval exp_neg_t × specs.UnitInterval inv_2m_minus_1",
+      "ensures-antt": "specs.BoysDownOut result",
+      "level": 0
+    },
+    {
+      "func": "boys_asymp_f0",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.InvSqrtLargeT inv_sqrt_t",
+      "ensures-antt": "specs.UnitInterval result",
+      "level": 0
+    },
+    {
+      "func": "boys_asymp_step",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.UnitInterval f_prev × specs.InvTwoLargeT inv_2t × specs.OddFactor odd_factor",
+      "ensures-antt": "specs.UnitInterval result",
+      "level": 0
+    },
+    {
+      "func": "boys_downward16",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.BoysSmallT16 t × specs.UnitInterval16 fm × specs.UnitInterval16 et × specs.UnitInterval16 inv_d",
+      "ensures-antt": "specs.BoysDownOut16 result × (result.l0 ≡ model.boys_downward_step t.l0 fm.l0 et.l0 inv_d.l0) × (result.l15 ≡ model.boys_downward_step t.l15 fm.l15 et.l15 inv_d.l15)",
+      "level": 0
+    },
+    {
+      "func": "pbe_rho_guard",
+      "file": "qchem_core.goose",
+      "requires-antt": "IsFinite rho",
+      "ensures-antt": "specs.SafeRho result",
+      "level": 0
+    },
+    {
+      "func": "pbe_fx",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.ValidS2 s2",
+      "ensures-antt": "specs.LiebOxfordFx result",
+      "level": 0
+    },
+    {
+      "func": "pbe_dfx_ds2",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.ValidS2Deriv s2",
+      "ensures-antt": "specs.ValidDfx result",
+      "level": 0
+    },
+    {
+      "func": "pbe_x_energy",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.ValidRhoCbrt rho_cbrt × specs.LiebOxfordFx fx",
+      "ensures-antt": "specs.NegExchangeEnergy result",
+      "level": 0
+    },
+    {
+      "func": "pbe_x_step16",
+      "file": "qchem_core.goose",
+      "requires-antt": "specs.ValidRhoCbrt16 rho_cbrt × specs.ValidS2Deriv16 s2",
+      "ensures-antt": "specs.NegExchangeEnergy16 result.eps_x × specs.LiebOxfordFx16 result.fx × specs.ValidDfx16 result.dfx × (result.fx.l0 ≡ model.pbe_fx s2.l0) × (result.dfx.l0 ≡ model.pbe_dfx_ds2 s2.l0) × (result.eps_x.l0 ≡ model.pbe_x_energy rho_cbrt.l0 (model.pbe_fx s2.l0)) × (result.fx.l15 ≡ model.pbe_fx s2.l15) × (result.dfx.l15 ≡ model.pbe_dfx_ds2 s2.l15) × (result.eps_x.l15 ≡ model.pbe_x_energy rho_cbrt.l15 (model.pbe_fx s2.l15))",
+      "level": 0
+    }
+  ]
+}

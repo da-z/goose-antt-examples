@@ -1,0 +1,136 @@
+{
+  "name": "molecular_dynamics",
+  "entry": "main.goose",
+  "sources": [
+    "md_core.goose"
+  ],
+  "spec-mounts": {
+    "MdSpecs": "specs"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "use-floats": true,
+  "spec-imports": [
+    "use MdSpecs as specs",
+    "from GooseLogic.Floats use f32_div, f32_neg, f32_of_nat",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, nat, neg, ◌*◌, ◌+◌, ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "wrap_pbc",
+      "file": "md_core.goose",
+      "requires-antt": "specs.IsF32 x × specs.IsF32 box_l × (𝟙 ≤ val box_l) × (val box_l ≤ nat 1024) × (neg (val box_l) ≤ val x) × (val x ≤ nat 2 * val box_l)",
+      "ensures-antt": "specs.IsF32 result × (𝟘 ≤ val result) × (val result ≤ val box_l)",
+      "level": 0
+    },
+    {
+      "func": "min_image",
+      "file": "md_core.goose",
+      "requires-antt": "specs.IsF32 dx × specs.ValidBox box_l half_l × (neg (val box_l) ≤ val dx) × (val dx ≤ val box_l)",
+      "ensures-antt": "specs.IsF32 result × (neg (val half_l) ≤ val result) × (val result ≤ val half_l) × (val (model.min_image (f32_neg dx) box_l half_l) ≡ neg (val result))",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff_inner",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2 r2 × (val r2 ≤ specs.R_CUT2)",
+      "ensures-antt": "specs.BoundedF32 (nat 10000000) result × (val (model.lj_coeff_inner (f32_div (f32_of_nat 25) (f32_of_nat 4))) ≡ 𝟘)",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff_scalar",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2 r2",
+      "ensures-antt": "specs.BoundedF32 (nat 10000000) result × ((specs.R_CUT2 ≤ val r2) → val result ≡ 𝟘)",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff16",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2x16 r2",
+      "ensures-antt": "(result.l0 ≡ model.lj_coeff_scalar r2.l0) × (result.l1 ≡ model.lj_coeff_scalar r2.l1) × (result.l2 ≡ model.lj_coeff_scalar r2.l2) × (result.l3 ≡ model.lj_coeff_scalar r2.l3) × (result.l4 ≡ model.lj_coeff_scalar r2.l4) × (result.l5 ≡ model.lj_coeff_scalar r2.l5) × (result.l6 ≡ model.lj_coeff_scalar r2.l6) × (result.l7 ≡ model.lj_coeff_scalar r2.l7) × (result.l8 ≡ model.lj_coeff_scalar r2.l8) × (result.l9 ≡ model.lj_coeff_scalar r2.l9) × (result.l10 ≡ model.lj_coeff_scalar r2.l10) × (result.l11 ≡ model.lj_coeff_scalar r2.l11) × (result.l12 ≡ model.lj_coeff_scalar r2.l12) × (result.l13 ≡ model.lj_coeff_scalar r2.l13) × (result.l14 ≡ model.lj_coeff_scalar r2.l14) × (result.l15 ≡ model.lj_coeff_scalar r2.l15) × specs.BoundedF32x16 (nat 10000000) result",
+      "level": 0
+    },
+    {
+      "func": "lj_pair_force",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeDisp dx dy dz",
+      "ensures-antt": "specs.Newton3rdLaw result (model.lj_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz)) × ((specs.R_CUT2 + 1 // 1024 ≤ val dx * val dx + val dy * val dy + val dz * val dz) → (val result.x ≡ 𝟘) × (val result.y ≡ 𝟘) × (val result.z ≡ 𝟘))",
+      "level": 0
+    },
+    {
+      "func": "verlet_drift16",
+      "file": "md_core.goose",
+      "requires-antt": "specs.BoundedF32x16 (nat 1024) x × specs.BoundedF32x16 (nat 100) v × specs.BoundedF32x16 (nat 100000) f × specs.BoundedF32 (nat 1) dt × specs.BoundedF32 (nat 1) half_dt",
+      "ensures-antt": "specs.BoundedF32x16 (nat 1000000) result × specs.VerletTimeReversible",
+      "level": 1
+    },
+    {
+      "func": "verlet_kick16",
+      "file": "md_core.goose",
+      "requires-antt": "specs.BoundedF32x16 (nat 100) v × specs.BoundedF32x16 (nat 100000) f0 × specs.BoundedF32x16 (nat 100000) f1 × specs.BoundedF32 (nat 1) half_dt",
+      "ensures-antt": "specs.BoundedF32x16 (nat 1000000) result",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff_fast_inner",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2 r2 × (val r2 ≤ specs.R_CUT2)",
+      "ensures-antt": "specs.BoundedF32 (nat 10000000) result × (neg (1 // 100000000) ≤ val (model.lj_coeff_fast_inner (f32_div (f32_of_nat 25) (f32_of_nat 4)))) × (val (model.lj_coeff_fast_inner (f32_div (f32_of_nat 25) (f32_of_nat 4))) ≤ 1 // 100000000)",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff_fast_scalar",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2 r2",
+      "ensures-antt": "specs.BoundedF32 (nat 10000000) result × ((specs.R_CUT2 ≤ val r2) → val result ≡ 𝟘)",
+      "level": 0
+    },
+    {
+      "func": "lj_pair_force_fast",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeDisp dx dy dz",
+      "ensures-antt": "specs.Newton3rdLaw result (model.lj_pair_force_fast (f32_neg dx) (f32_neg dy) (f32_neg dz)) × ((specs.R_CUT2 + 1 // 1024 ≤ val dx * val dx + val dy * val dy + val dz * val dz) → (val result.x ≡ 𝟘) × (val result.y ≡ 𝟘) × (val result.z ≡ 𝟘))",
+      "level": 0
+    },
+    {
+      "func": "cyclic_half_keep",
+      "file": "md_core.goose",
+      "requires-antt": "specs.ValidClusterPair my_jp rp n_packs",
+      "ensures-antt": "specs.HalfOrderAntisym result (model.cyclic_half_keep rp my_jp n_packs)",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff_div_rsqrt_inner",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2 r2 × (val r2 ≤ specs.R_CUT2)",
+      "ensures-antt": "specs.BoundedF32 (nat 10000000) result × (neg (1 // 4096) ≤ val (model.lj_coeff_div_rsqrt_inner (f32_div (f32_of_nat 25) (f32_of_nat 4)))) × (val (model.lj_coeff_div_rsqrt_inner (f32_div (f32_of_nat 25) (f32_of_nat 4))) ≤ 1 // 4096)",
+      "level": 0
+    },
+    {
+      "func": "lj_coeff_div_rsqrt_scalar",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeR2 r2",
+      "ensures-antt": "specs.BoundedF32 (nat 10000000) result × ((specs.R_CUT2 ≤ val r2) → val result ≡ 𝟘)",
+      "level": 0
+    },
+    {
+      "func": "lj_pair_force_div_rsqrt",
+      "file": "md_core.goose",
+      "requires-antt": "specs.SafeDisp dx dy dz",
+      "ensures-antt": "specs.Newton3rdLaw result (model.lj_pair_force_div_rsqrt (f32_neg dx) (f32_neg dy) (f32_neg dz)) × ((specs.R_CUT2 + 1 // 1024 ≤ val dx * val dx + val dy * val dy + val dz * val dz) → (val result.x ≡ 𝟘) × (val result.y ≡ 𝟘) × (val result.z ≡ 𝟘))",
+      "level": 0
+    },
+    {
+      "func": "slab_half_keep",
+      "file": "md_core.goose",
+      "requires-antt": "specs.ValidAdjSlabs my_slab j_slab n_slabs × specs.ValidClusterPair my_p rp n_packs",
+      "ensures-antt": "specs.HalfOrderAntisym result (model.slab_half_keep j_slab my_slab rp my_p n_slabs n_packs)",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

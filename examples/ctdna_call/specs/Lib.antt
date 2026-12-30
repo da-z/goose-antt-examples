@@ -1,0 +1,43 @@
+-- Liquid-biopsy ctDNA somatic variant calling specifications (zero axioms).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi)
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = InRange 𝟘 𝟙 x
+
+abbrev pub ValidLogLik : Float → Type 0
+ValidLogLik x = InRange (𝟘 - (10000 // 1)) 𝟘 x × (fl binary32 (val x) ≡ val x)
+
+abbrev pub NonPosDiff : Float → Type 0
+NonPosDiff d = InRange (𝟘 - (10000 // 1)) 𝟘 d
+
+abbrev pub InteriorProb : Float → Type 0
+InteriorProb p = InRange (1 // 16384) (16383 // 16384) p
+
+abbrev pub ValidConc : Float → Type 0
+ValidConc c = InRange 𝟙 (4096 // 1) c
+
+abbrev pub ValidBetaShape : Float → Type 0
+ValidBetaShape a = InRange (1 // 16384) (4096 // 1) a
+
+abbrev pub ValidLogit : Float → Type 0
+ValidLogit x = InRange (𝟘 - (64 // 1)) (64 // 1) x
+
+abbrev pub ValidLod : Float → Type 0
+ValidLod x = InRange (𝟘 - (5000 // 1)) (5000 // 1) x
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub UnitF32_16 : F32x16 → Type 0
+UnitF32_16 v = All16 UnitF32 v

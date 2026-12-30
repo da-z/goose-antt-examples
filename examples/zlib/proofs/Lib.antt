@@ -1,0 +1,248 @@
+-- Zero-axiom AnTT proofs for `examples/zlib` against unmodified
+-- `upstream/rattle/rattle/examples/zlib/format/specs/{Adler32,Zlib,Huffman}.antt`.
+
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from GooseLogic.Words use add_u32_wrap, add_u64_wrap, band_u32, mul_u32_wrap, mul_u64_wrap, shr_u32, two16, two32, two64
+from native.Bits use bit_and-two-pow-sub-one
+from native.Bool use eqb, eqb-eq-false_iff, leb
+from native.List use get_or, length
+from native.Nat use div-div-eq-div-mul, div-le_self, mod-eq_of_lt, mod-lt, suc-ne-zero, zero-lt-suc
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], foldl, ◌∷◌
+from std.Option use Option
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+use Rattle.format.specs.Adler32 as Adler32
+use Rattle.format.specs.Huffman as Huffman
+use Rattle.format.specs.Zlib as Zlib
+use model as model
+use needs as needs
+
+-- Upstream spec witness confirming direct compatibility with unmodified Rattle.format.specs.Zlib.decode.
+pub spec_decode_witness : List ℕ → Option (List ℕ)
+spec_decode_witness = Zlib.decode
+
+pub is_header_proof : needs.is_header-goal
+unfolding model.is_header
+is_header_proof cmf flg (hcmf, hflg) =
+    let m1 : cmf * 256 % two16 ≡ cmf * 256 = mod-eq_of_lt (omega only hcmf) in
+    let m2 : (cmf * 256 % two16 + flg) % two16 ≡ cmf * 256 + flg =
+        ap (λ x. (x + flg) % two16) m1 ∙ mod-eq_of_lt (omega only (hcmf, hflg)) in
+    ap (λ x. eqb (cmf % 16) 8 && leb (cmf / 16) 7 && eqb (x % 31) 0 && eqb (flg / 32 % 2) 0) m2
+
+pub stored_size_proof : needs.stored_size-goal
+unfolding model.stored_size
+stored_size_proof bytes hlen =
+    let n = length bytes in
+    let qle = div-le_self n 65535 in
+    let m_n : n % two64 ≡ n = mod-eq_of_lt (omega only hlen) in
+    let m_q1 : (n / 65535 + 1) % two64 ≡ n / 65535 + 1 = mod-eq_of_lt (omega only (hlen, qle)) in
+    let m_5q : 5 * (n / 65535 + 1) % two64 ≡ 5 * (n / 65535 + 1) = mod-eq_of_lt (omega only (hlen, qle)) in
+    let m_6n : (6 + n) % two64 ≡ 6 + n = mod-eq_of_lt (omega only hlen) in
+    let m_all : ((6 + n) + 5 * (n / 65535 + 1)) % two64 ≡ 6 + n + 5 * (n / 65535 + 1) =
+        mod-eq_of_lt (omega only (hlen, qle)) in
+    ap (λ x. add_u64_wrap (add_u64_wrap 6 x) (mul_u64_wrap 5 (add_u64_wrap (x / 65535) 1))) m_n
+    ∙ ap₂ (λ a b. (a + b) % two64) m_6n (ap (λ x. 5 * x % two64) m_q1 ∙ m_5q)
+    ∙ m_all
+
+-- ---- Adler-32 fold equivalence + exact range bound (< 2^32)
+
+abbrev adler_step_go : ℕ × ℕ → ℕ → ℕ × ℕ
+adler_step_go st b =
+    let s1 = add_u32_wrap st.0 b % 65521 in
+    let s2 = add_u32_wrap st.1 s1 % 65521 in
+    (s1, s2)
+
+adler_fold_eq :
+    (bytes : List ℕ) → (s1 s2 : ℕ)
+    → s1 < 65521 → s2 < 65521
+    → ((i : ℕ) → get_or bytes i 0 < 256)
+    → (foldl adler_step_go (s1, s2) bytes ≡ foldl Adler32.step (s1, s2) bytes)
+      × ((foldl Adler32.step (s1, s2) bytes).0 < 65521)
+      × ((foldl Adler32.step (s1, s2) bytes).1 < 65521)
+adler_fold_eq [] s1 s2 h1 h2 _ = (refl, h1, h2)
+adler_fold_eq (b ∷ rest) s1 s2 h1 h2 hb =
+    let hb0 : b < 256 = hb 0 in
+    let hrest : (i : ℕ) → get_or rest i 0 < 256 = λ i. hb (suc i) in
+    let s1' = (s1 + b) % 65521 in
+    let s2' = (s2 + s1') % 65521 in
+    let hs1' : s1' < 65521 = mod-lt (s1 + b) {m = 65521} (zero-lt-suc 65520) in
+    let hs2' : s2' < 65521 = mod-lt (s2 + s1') {m = 65521} (zero-lt-suc 65520) in
+    let e1 : add_u32_wrap s1 b % 65521 ≡ s1' =
+        ap (λ x. x % 65521) (mod-eq_of_lt (omega only (h1, hb0))) in
+    let e2 : add_u32_wrap s2 (add_u32_wrap s1 b % 65521) % 65521 ≡ s2' =
+        ap (λ x. add_u32_wrap s2 x % 65521) e1
+        ∙ ap (λ x. x % 65521) (mod-eq_of_lt (omega only (h2, hs1'))) in
+    let estep : adler_step_go (s1, s2) b ≡ (s1', s2') = ap₂ (λ a c. (a, c)) e1 e2 in
+    let (ih_eq, ih_1, ih_2) = adler_fold_eq rest s1' s2' hs1' hs2' hrest in
+    (ap (λ st. foldl adler_step_go st rest) estep ∙ ih_eq, ih_1, ih_2)
+
+adler32_lt : (bytes : List ℕ) → ((i : ℕ) → get_or bytes i 0 < 256) → Adler32.adler32 bytes < two32
+unfolding Adler32.adler32
+adler32_lt bytes hb =
+    let (_, h1, h2) = adler_fold_eq bytes 1 0 omega omega hb in
+    omega only (h1, h2)
+
+pub adler32_proof : needs.adler32-goal
+unfolding model.adler32 Adler32.adler32
+adler32_proof bytes hb =
+    let (heq, h1, h2) = adler_fold_eq bytes 1 0 omega omega hb in
+    let sums = foldl Adler32.step (1, 0) bytes in
+    let m1 : sums.1 * 65536 % two32 ≡ sums.1 * 65536 = mod-eq_of_lt (omega only h2) in
+    let m2 : (sums.1 * 65536 % two32 + sums.0) % two32 ≡ sums.1 * 65536 + sums.0 =
+        ap (λ x. (x + sums.0) % two32) m1 ∙ mod-eq_of_lt (omega only (h1, h2)) in
+    ap (λ st. add_u32_wrap (mul_u32_wrap st.1 65536) st.0) heq ∙ m2
+
+byte_mask_eq : (a k : ℕ) → a < two32 → k < 32 → band_u32 (shr_u32 a k) 255 % 256 ≡ (a / 2 ^ k) % 256
+byte_mask_eq a k ha hk =
+    let sh : shr_u32 a k ≡ a / 2 ^ k =
+        ap₂ (λ x y. x / 2 ^ y) (mod-eq_of_lt ha) (mod-eq_of_lt hk) in
+    let qle = div-le_self a (2 ^ k) in
+    let qlt : a / 2 ^ k < two32 = omega only (ha, qle) in
+    let bm : band_u32 (a / 2 ^ k) 255 ≡ (a / 2 ^ k) % 256 =
+        ap (λ x. bit_and x 255) (mod-eq_of_lt qlt)
+        ∙ bit_and-two-pow-sub-one 8 (a / 2 ^ k) in
+    ap (λ x. band_u32 x 255 % 256) sh
+    ∙ ap (λ x. x % 256) bm
+    ∙ mod-eq_of_lt (mod-lt (a / 2 ^ k) {m = 256} (zero-lt-suc 255))
+
+pub adler32_trailer_proof : needs.adler32_trailer-goal
+unfolding model.adler32_trailer
+adler32_trailer_proof bytes hb =
+    let ha_eq : model.adler32 bytes ≡ Adler32.adler32 bytes = adler32_proof bytes hb in
+    let a = Adler32.adler32 bytes in
+    let ha_lt : a < two32 = adler32_lt bytes hb in
+    let b3 : band_u32 (shr_u32 a 24) 255 % 256 ≡ a / 256 / 256 / 256 % 256 =
+        byte_mask_eq a 24 ha_lt omega
+        ∙ ap (λ x. x % 256) (sym (div-div-eq-div-mul a 256 65536) ∙ sym (div-div-eq-div-mul (a / 256) 256 256)) in
+    let b2 : band_u32 (shr_u32 a 16) 255 % 256 ≡ a / 256 / 256 % 256 =
+        byte_mask_eq a 16 ha_lt omega
+        ∙ ap (λ x. x % 256) (sym (div-div-eq-div-mul a 256 256)) in
+    let b1 : band_u32 (shr_u32 a 8) 255 % 256 ≡ a / 256 % 256 =
+        byte_mask_eq a 8 ha_lt omega in
+    let b0 : band_u32 a 255 % 256 ≡ a % 256 =
+        ap (λ x. bit_and x 255 % 256) (mod-eq_of_lt ha_lt)
+        ∙ ap (λ x. x % 256) (bit_and-two-pow-sub-one 8 a)
+        ∙ mod-eq_of_lt (mod-lt a {m = 256} (zero-lt-suc 255)) in
+    ap (λ v. (band_u32 (shr_u32 v 24) 255 % 256) ∷ (band_u32 (shr_u32 v 16) 255 % 256) ∷ (band_u32 (shr_u32 v 8) 255 % 256) ∷ (band_u32 v 255 % 256) ∷ []) ha_eq
+    ∙ ap₂ (λ x xs. x ∷ xs) b3 (ap₂ (λ x xs. x ∷ xs) b2 (ap₂ (λ x xs. x ∷ xs) b1 (ap (λ x. x ∷ []) b0)))
+
+pub stored_block_header_proof : needs.stored_block_header-goal
+unfolding model.stored_block_header
+stored_block_header_proof final_block block_len hlen =
+    let nlen = 65535 - block_len in
+    let m_bl : block_len % two16 ≡ block_len = mod-eq_of_lt hlen in
+    let m_nl : nlen % two16 ≡ nlen = mod-eq_of_lt (omega only hlen) in
+    let lo_eq : bit_and (block_len % two16) 255 % 256 ≡ block_len % 256 =
+        ap (λ x. bit_and x 255 % 256) m_bl
+        ∙ ap (λ x. x % 256) (bit_and-two-pow-sub-one 8 block_len)
+        ∙ mod-eq_of_lt (mod-lt block_len {m = 256} (zero-lt-suc 255)) in
+    let hi_eq : (block_len % two16) / 256 % 256 ≡ block_len / 256 =
+        ap (λ x. x / 256 % 256) m_bl ∙ mod-eq_of_lt (omega only hlen) in
+    let nlo_eq : bit_and ((65535 - block_len % two16) % two16) 255 % 256 ≡ nlen % 256 =
+        ap (λ x. bit_and ((65535 - x) % two16) 255 % 256) m_bl
+        ∙ ap (λ x. bit_and x 255 % 256) m_nl
+        ∙ ap (λ x. x % 256) (bit_and-two-pow-sub-one 8 nlen)
+        ∙ mod-eq_of_lt (mod-lt nlen {m = 256} (zero-lt-suc 255)) in
+    let nhi_eq : (65535 - block_len % two16) % two16 / 256 % 256 ≡ nlen / 256 =
+        ap (λ x. (65535 - x) % two16 / 256 % 256) m_bl
+        ∙ ap (λ x. x / 256 % 256) m_nl
+        ∙ mod-eq_of_lt (omega only hlen) in
+    let rec_bl : block_len % 256 + block_len / 256 * 256 ≡ block_len = omega in
+    let rec_nl : nlen % 256 + nlen / 256 * 256 ≡ nlen = omega in
+    let eq_bl = ap₂ (λ a b. a + b * 256) lo_eq hi_eq ∙ rec_bl in
+    let eq_nl = ap₂ (λ a b. a + b * 256) nlo_eq nhi_eq ∙ rec_nl in
+    (refl, eq_bl, ap₂ ◌+◌ eq_bl eq_nl ∙ omega only hlen)
+
+-- ---- Huffman count & Kraft sum equivalence
+
+abbrev count_step : ℕ → ℕ → ℕ → ℕ
+count_step target acc l = cond (eqb l target) (add_u32_wrap acc 1) acc
+
+count_fold_eq :
+    (ls : List ℕ) → (target acc : ℕ)
+    → acc + length ls < two32
+    → foldl (count_step target) acc ls ≡ acc + Huffman.count ls target
+unfolding Huffman.count
+count_fold_eq [] target acc _ = omega
+count_fold_eq (l ∷ rest) target acc h =
+    go (eqb l target) refl
+      (count_fold_eq rest target (suc acc) (omega only h))
+      (count_fold_eq rest target acc (omega only h))
+  where
+    go : (b : Bool) → b ≡ eqb l target
+        → foldl (count_step target) (suc acc) rest ≡ suc acc + Huffman.count rest target
+        → foldl (count_step target) acc rest ≡ acc + Huffman.count rest target
+        → foldl (count_step target) (cond b (add_u32_wrap acc 1) acc) rest
+          ≡ acc + cond b (suc (Huffman.count rest target)) (Huffman.count rest target)
+    go true _ ih_t _ =
+        let m1 : add_u32_wrap acc 1 ≡ suc acc = mod-eq_of_lt {n = acc + 1} {m = two32} (omega only h) ∙ omega in
+        ap (λ x. foldl (count_step target) x rest) m1 ∙ ih_t ∙ omega
+    go false _ _ ih_f = ih_f
+
+pub huffman_count_proof : needs.huffman_count-goal
+unfolding model.huffman_count
+huffman_count_proof lengths target hlen =
+    count_fold_eq lengths target 0 (omega only hlen) ∙ omega
+
+abbrev used_step : ℕ → ℕ → ℕ
+used_step acc l = cond (not (eqb l 0)) (add_u32_wrap acc (shr_u32 32768 l)) acc
+
+used_fold_eq :
+    (ls : List ℕ) → (acc : ℕ)
+    → acc + length ls * 32768 < two32
+    → ((v : ℕ) → get_or ls v 0 ≤ 15)
+    → foldl used_step acc ls ≡ acc + Huffman.used ls
+unfolding Huffman.used
+used_fold_eq [] acc _ _ = omega
+used_fold_eq (zero ∷ rest) acc h hfit =
+    used_fold_eq rest acc (omega only h) (λ v. hfit (suc v))
+used_fold_eq (suc k ∷ rest) acc h hfit =
+    let hk : suc k ≤ 15 = hfit 0 in
+    let hrest : (v : ℕ) → get_or rest v 0 ≤ 15 = λ v. hfit (suc v) in
+    let hnz : eqb (suc k) 0 ≡ false = (eqb-eq-false_iff (suc k) 0).1 (suc-ne-zero k) in
+    let hstep : used_step acc (suc k) ≡ add_u32_wrap acc (shr_u32 32768 (suc k)) =
+        ap (λ b. cond (not b) (add_u32_wrap acc (shr_u32 32768 (suc k))) acc) hnz in
+    let sh : shr_u32 32768 (suc k) ≡ 32768 / 2 ^ suc k =
+        ap (λ e. 32768 / 2 ^ e) (mod-eq_of_lt (omega only hk)) in
+    let qle : 32768 / 2 ^ suc k ≤ 32768 = div-le_self 32768 (2 ^ suc k) in
+    let m1 : used_step acc (suc k) ≡ acc + 32768 / 2 ^ suc k =
+        hstep ∙ ap (add_u32_wrap acc) sh ∙ mod-eq_of_lt (omega only (h, qle)) in
+    ap (λ x. foldl used_step x rest) m1
+    ∙ used_fold_eq rest (acc + 32768 / 2 ^ suc k) (omega only (h, qle)) hrest
+    ∙ omega
+
+pub huffman_used_proof : needs.huffman_used-goal
+unfolding model.huffman_used
+huffman_used_proof lengths (hlen, hfit) =
+    used_fold_eq lengths 0 (omega only hlen) hfit ∙ omega
+
+pub huffman_is_complete_proof : needs.huffman_is_complete-goal
+unfolding model.huffman_is_complete
+huffman_is_complete_proof lengths hfits =
+    ap (λ x. eqb x 32768) (huffman_used_proof lengths hfits)
+
+pub huffman_is_lone_proof : needs.huffman_is_lone-goal
+unfolding model.huffman_is_lone
+huffman_is_lone_proof lengths hfits =
+    ap₂ (λ a b. eqb a 16384 && eqb b 1)
+        (huffman_used_proof lengths hfits)
+        (huffman_count_proof lengths 1 hfits.0)
+
+pub huffman_is_empty_proof : needs.huffman_is_empty-goal
+unfolding model.huffman_is_empty
+huffman_is_empty_proof lengths hfits =
+    ap (λ x. eqb x 0) (huffman_used_proof lengths hfits)
+
+pub verified : needs.AllVerified
+verified = record {
+  is_header_ok = is_header_proof;
+  stored_size_ok = stored_size_proof;
+  adler32_ok = adler32_proof;
+  adler32_trailer_ok = adler32_trailer_proof;
+  stored_block_header_ok = stored_block_header_proof;
+  huffman_count_ok = huffman_count_proof;
+  huffman_used_ok = huffman_used_proof;
+  huffman_is_complete_ok = huffman_is_complete_proof;
+  huffman_is_lone_ok = huffman_is_lone_proof;
+  huffman_is_empty_ok = huffman_is_empty_proof
+}

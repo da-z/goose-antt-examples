@@ -1,0 +1,45 @@
+-- Domain specifications for Metapopulation SEIR Epidemic Forecasting.
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidRate : Float → Type 0
+ValidRate x = F32InRange 𝟘 (32 // 1) x
+
+abbrev pub ValidDt : Float → Type 0
+ValidDt x = F32InRange 𝟘 (2 // 1) x
+
+abbrev pub AllUnit16 : F32x16 → Type 0
+AllUnit16 v =
+    UnitF32 v.l0 × UnitF32 v.l1 × UnitF32 v.l2 × UnitF32 v.l3
+    × UnitF32 v.l4 × UnitF32 v.l5 × UnitF32 v.l6 × UnitF32 v.l7
+    × UnitF32 v.l8 × UnitF32 v.l9 × UnitF32 v.l10 × UnitF32 v.l11
+    × UnitF32 v.l12 × UnitF32 v.l13 × UnitF32 v.l14 × UnitF32 v.l15
+
+abbrev pub AllFlowEq16 : (Float → Float → Float) → F32x16 → F32x16 → F32x16 → Type 0
+AllFlowEq16 f comp prob res =
+    (res.l0 ≡ f comp.l0 prob.l0) × (val res.l0 ≤ val comp.l0)
+    × (res.l1 ≡ f comp.l1 prob.l1) × (val res.l1 ≤ val comp.l1)
+    × (res.l2 ≡ f comp.l2 prob.l2) × (val res.l2 ≤ val comp.l2)
+    × (res.l3 ≡ f comp.l3 prob.l3) × (val res.l3 ≤ val comp.l3)
+    × (res.l4 ≡ f comp.l4 prob.l4) × (val res.l4 ≤ val comp.l4)
+    × (res.l5 ≡ f comp.l5 prob.l5) × (val res.l5 ≤ val comp.l5)
+    × (res.l6 ≡ f comp.l6 prob.l6) × (val res.l6 ≤ val comp.l6)
+    × (res.l7 ≡ f comp.l7 prob.l7) × (val res.l7 ≤ val comp.l7)
+    × (res.l8 ≡ f comp.l8 prob.l8) × (val res.l8 ≤ val comp.l8)
+    × (res.l9 ≡ f comp.l9 prob.l9) × (val res.l9 ≤ val comp.l9)
+    × (res.l10 ≡ f comp.l10 prob.l10) × (val res.l10 ≤ val comp.l10)
+    × (res.l11 ≡ f comp.l11 prob.l11) × (val res.l11 ≤ val comp.l11)
+    × (res.l12 ≡ f comp.l12 prob.l12) × (val res.l12 ≤ val comp.l12)
+    × (res.l13 ≡ f comp.l13 prob.l13) × (val res.l13 ≤ val comp.l13)
+    × (res.l14 ≡ f comp.l14 prob.l14) × (val res.l14 ≤ val comp.l14)
+    × (res.l15 ≡ f comp.l15 prob.l15) × (val res.l15 ≤ val comp.l15)

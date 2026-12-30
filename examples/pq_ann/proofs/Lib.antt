@@ -1,0 +1,275 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/pq_ann`
+-- (AnTT-Verified Product Quantization (ADC-PQ) + Certified Reranking core kernels).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_sub_bound, fl_0, fl_8, fl_64,
+    fl_512, fl_half, fl_int, in_range32, nonneg_mul_bound, sq_bound
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg, fl_mono
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use PqAnnSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, exact dyadic grid points, and shared helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_2048 : fl binary32 (2048 // 1) ≡ 2048 // 1
+fl_2048 = fl_int 2048 omega (2048 // 1) (ring (reify atom) unfold alike in tt)
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+lit_0 : HasVal z32 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_2 : HasVal (f32_of_nat 2) (2 // 1)
+unfolding val
+lit_2 = (tt, ring (reify atom) unfold alike in tt)
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+zero_in lo hi hlo hhi =
+    (lit_0.0,
+     lin (lit_0.1 & hlo) (reify atom) unfold follows in tt,
+     lin (lit_0.1 & hhi) (reify atom) unfold follows in tt,
+     ap (fl binary32) lit_0.1 ∙ fl_0 ∙ sym lit_0.1)
+
+f32_sub_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x ≡ val y → val (f32_sub x y) ≡ 𝟘
+f32_sub_val_zero x y xf yf hxy =
+    let h0 : val x - val y ≡ 𝟘 =
+        ap (λ q. q - val y) hxy ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+-- ---- 1. `pq_sub_sq`
+
+pub pq_sub_sq_proof : needs.pq_sub_sq-goal
+unfolding model.pq_sub_sq
+pq_sub_sq_proof a b (ha, hb) =
+    let d = f32_sub a b in
+    let hd : F32InRange (neg (8 // 1)) (8 // 1) d =
+        f32_sub_bound a b (neg (8 // 1)) (8 // 1) ha.0 hb.0 (fl_neg (8 // 1) fl_8) fl_8
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (ha.1 & hb.2) (reify atom) unfold follows in tt)
+            (lin (ha.2 & hb.1) (reify atom) unfold follows in tt) in
+    let (hsq0, hsq1) = sq_bound (val d) (8 // 1)
+        (lin hd.1 (reify atom) unfold follows in tt) hd.2 in
+    let hres : specs.ValidLut (f32_mul d d) =
+        f32_mul_bound d d 𝟘 (64 // 1) hd.0 hd.0 fl_0 fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hsq0 (lin hsq1 (reify atom) unfold follows in tt) in
+    let hz : val a ≡ val b → val (f32_mul d d) ≡ 𝟘 = λ hab.
+        let ed : val d ≡ 𝟘 = f32_sub_val_zero a b ha.0 hb.0 hab in
+        f32_mul_val_zero d d hd.0 hd.0
+            (ap (λ q. q * val d) ed ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hz)
+
+-- ---- 2. `pq_lut_accum`
+
+pub pq_lut_accum_proof : needs.pq_lut_accum-goal
+unfolding model.pq_lut_accum
+pq_lut_accum_proof acc lut_val (hacc, hlut) =
+    let hres : specs.ValidOutDist (f32_add acc lut_val) =
+        f32_add_bound acc lut_val 𝟘 (2048 // 1) hacc.0 hlut.0 fl_0 fl_2048
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hacc.1 & hlut.1) (reify atom) unfold follows in tt)
+            (lin (hacc.2 & hlut.2) (reify atom) unfold follows in tt) in
+    let (_, rv) = add_val binary32 acc lut_val hacc.0 hlut.0
+        (in_range32 (val acc + val lut_val)
+            (lin (hacc.1 & hlut.1) (reify atom) unfold follows in tt)
+            (lin (hacc.2 & hlut.2) (reify atom) unfold follows in tt)) in
+    let hle : val acc ≤ val acc + val lut_val =
+        lin hlut.1 (reify atom) unfold follows in tt in
+    let hmono : val acc ≤ val (f32_add acc lut_val) =
+        lin (hacc.3 & fl_mono binary32 (val acc) (val acc + val lut_val) hle & rv)
+            (reify atom) unfold follows in tt in
+    (hres, hmono)
+
+-- ---- 3. `pq_cert_lb`
+
+pub pq_cert_lb_proof : needs.pq_cert_lb-goal
+unfolding model.pq_cert_lb
+pq_cert_lb_proof d_hat_sq r_sq (hd, hr) =
+    let half = f32_div (f32_of_nat 1) (f32_of_nat 2) in
+    let hhalf : F32InRange 𝟘 (1 // 2) half =
+        f32_div_bound (f32_of_nat 1) (f32_of_nat 2) 𝟘 (1 // 2) lit_1.0 lit_2.0
+            (lin lit_2.1 (reify atom) unfold follows in tt)
+            fl_0 fl_half
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt) in
+    let (p0, p1) = nonneg_mul_bound (val half) (val d_hat_sq) (1 // 2) (1024 // 1)
+        hhalf.1 hhalf.2 hd.1 hd.2 in
+    let hp : F32InRange 𝟘 (512 // 1) (f32_mul half d_hat_sq) =
+        f32_mul_bound half d_hat_sq 𝟘 (512 // 1) hhalf.0 hd.0 fl_0 fl_512
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            p0 (lin p1 (reify atom) unfold follows in tt) in
+    f32_sub_bound (f32_mul half d_hat_sq) r_sq (neg (64 // 1)) (512 // 1) hp.0 hr.0
+        (fl_neg (64 // 1) fl_64) fl_512
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hp.1 & hr.2) (reify atom) unfold follows in tt)
+        (lin (hp.2 & hr.1) (reify atom) unfold follows in tt)
+
+-- ---- 4. `pq_can_prune`
+
+pub pq_can_prune_proof : needs.pq_can_prune-goal
+unfolding model.pq_can_prune
+pq_can_prune_proof lb best_d2 (hlb, hbest) h =
+    (lt_iff best_d2 lb hbest.0 hlb.0).0 (subst T (sym h) tt)
+
+-- ---- 5. `pq_exact_update`
+
+pub pq_exact_update_proof : needs.pq_exact_update-goal
+unfolding model.pq_exact_update
+pq_exact_update_proof best_d2 cand_d2 (hbest, hcand) = go (f32_lt cand_d2 best_d2) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt cand_d2 best_d2
+        → let r = cond b cand_d2 best_d2 in
+          specs.ValidDist r × (val r ≤ val best_d2) × (val r ≤ val cand_d2)
+    go true hc =
+        let hlt : val cand_d2 < val best_d2 =
+            (lt_iff cand_d2 best_d2 hcand.0 hbest.0).0 (subst T hc tt) in
+        (hcand,
+         lin hlt (reify atom) unfold follows in tt,
+         lin tt (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val cand_d2 < val best_d2) =
+            λ h. subst T (sym hc) ((lt_iff cand_d2 best_d2 hcand.0 hbest.0).1 h) in
+        (hbest,
+         lin tt (reify atom) unfold follows in tt,
+         stable _ _ h_not_lt)
+
+-- ---- 6. `pq_res_sq_accum`
+
+pub pq_res_sq_accum_proof : needs.pq_res_sq_accum-goal
+unfolding model.pq_res_sq_accum model.pq_lut_accum
+pq_res_sq_accum_proof acc dx (hacc, hdx) =
+    let (hsq0, hsq1) = sq_bound (val dx) (4 // 1)
+        (lin hdx.1 (reify atom) unfold follows in tt) hdx.2 in
+    let hdx2 : specs.ValidLut (f32_mul dx dx) =
+        f32_mul_bound dx dx 𝟘 (64 // 1) hdx.0 hdx.0 fl_0 fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hsq0 (lin hsq1 (reify atom) unfold follows in tt) in
+    pq_lut_accum_proof acc (f32_mul dx dx) (hacc, hdx2)
+
+-- ---- 7. `pq_code_valid`
+
+pub pq_code_valid_proof : needs.pq_code_valid-goal
+unfolding model.pq_code_valid
+pq_code_valid_proof code k_centroids (hcode, hk) h =
+    (lt_iff code k_centroids hcode.0 hk.0).0 (subst T (sym h) tt)
+
+-- ---- 8. `pq_lut_accum16`
+
+pq_lut_accum_lane : (acc lut_val : Float) → specs.ValidDist acc → specs.ValidLut lut_val
+    → specs.ValidOutDist (model.pq_lut_accum acc lut_val)
+pq_lut_accum_lane acc lut_val hacc hlut = (pq_lut_accum_proof acc lut_val (hacc, hlut)).0
+
+pub pq_lut_accum16_proof : needs.pq_lut_accum16-goal
+unfolding model.pq_lut_accum16 model.pq_lut_accum
+pq_lut_accum16_proof acc lut_val
+    ((a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15),
+     (b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15)) =
+    (pq_lut_accum_lane acc.l0 lut_val.l0 a0 b0,
+     pq_lut_accum_lane acc.l1 lut_val.l1 a1 b1,
+     pq_lut_accum_lane acc.l2 lut_val.l2 a2 b2,
+     pq_lut_accum_lane acc.l3 lut_val.l3 a3 b3,
+     pq_lut_accum_lane acc.l4 lut_val.l4 a4 b4,
+     pq_lut_accum_lane acc.l5 lut_val.l5 a5 b5,
+     pq_lut_accum_lane acc.l6 lut_val.l6 a6 b6,
+     pq_lut_accum_lane acc.l7 lut_val.l7 a7 b7,
+     pq_lut_accum_lane acc.l8 lut_val.l8 a8 b8,
+     pq_lut_accum_lane acc.l9 lut_val.l9 a9 b9,
+     pq_lut_accum_lane acc.l10 lut_val.l10 a10 b10,
+     pq_lut_accum_lane acc.l11 lut_val.l11 a11 b11,
+     pq_lut_accum_lane acc.l12 lut_val.l12 a12 b12,
+     pq_lut_accum_lane acc.l13 lut_val.l13 a13 b13,
+     pq_lut_accum_lane acc.l14 lut_val.l14 a14 b14,
+     pq_lut_accum_lane acc.l15 lut_val.l15 a15 b15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+coord_0 : specs.ValidCoord z32
+coord_0 = zero_in (neg (4 // 1)) (4 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+lut_0 : specs.ValidLut z32
+lut_0 = zero_in 𝟘 (64 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+dist_0 : specs.ValidDist z32
+dist_0 = zero_in 𝟘 (1024 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+lb_0 : specs.ValidLb z32
+lb_0 = zero_in (neg (64 // 1)) (512 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+code_0 : specs.ValidCode z32
+code_0 = zero_in 𝟘 (256 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+dist16_0 : specs.ValidDist16 z32x16
+dist16_0 = (dist_0, dist_0, dist_0, dist_0, dist_0, dist_0, dist_0, dist_0,
+            dist_0, dist_0, dist_0, dist_0, dist_0, dist_0, dist_0, dist_0)
+
+lut16_0 : specs.ValidLut16 z32x16
+lut16_0 = (lut_0, lut_0, lut_0, lut_0, lut_0, lut_0, lut_0, lut_0,
+           lut_0, lut_0, lut_0, lut_0, lut_0, lut_0, lut_0, lut_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    pq_sub_sq_ok = pq_sub_sq_proof;
+    pq_sub_sq_inhabited = (z32, z32, (coord_0, coord_0));
+    pq_lut_accum_ok = pq_lut_accum_proof;
+    pq_lut_accum_inhabited = (z32, z32, (dist_0, lut_0));
+    pq_cert_lb_ok = pq_cert_lb_proof;
+    pq_cert_lb_inhabited = (z32, z32, (dist_0, lut_0));
+    pq_can_prune_ok = pq_can_prune_proof;
+    pq_can_prune_inhabited = (z32, z32, (lb_0, dist_0));
+    pq_exact_update_ok = pq_exact_update_proof;
+    pq_exact_update_inhabited = (z32, z32, (dist_0, dist_0));
+    pq_res_sq_accum_ok = pq_res_sq_accum_proof;
+    pq_res_sq_accum_inhabited = (z32, z32, (dist_0, coord_0));
+    pq_code_valid_ok = pq_code_valid_proof;
+    pq_code_valid_inhabited = (z32, z32, (code_0, code_0));
+    pq_lut_accum16_ok = pq_lut_accum16_proof;
+    pq_lut_accum16_inhabited = (z32x16, z32x16, (dist16_0, lut16_0))
+}

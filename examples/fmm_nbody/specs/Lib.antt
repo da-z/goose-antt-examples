@@ -1,0 +1,62 @@
+-- Verified O(N log N) Multipole / Barnes-Hut Octree Electrostatics specifications (zero axioms).
+
+from GooseLogic.Floats use Float, F32x16
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, neg
+
+-- Valid squared node radius or squared distance in [0, 2048]
+abbrev pub ValidSq : Float → Type 0
+ValidSq x = F32InRange 𝟘 (2048 // 1) x
+
+-- Valid squared MAC opening angle theta^2 in [1/16, 1]
+abbrev pub ValidTheta2 : Float → Type 0
+ValidTheta2 x = F32InRange (1 // 16) (1 // 1) x
+
+-- Valid 3D coordinate / displacement in [-16, 16]
+abbrev pub ValidCoord : Float → Type 0
+ValidCoord x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Valid softening eps^2 in [1/64, 1]
+abbrev pub ValidEps2 : Float → Type 0
+ValidEps2 x = F32InRange (1 // 64) (1 // 1) x
+
+-- Valid softened squared distance in [1/64, 1024]
+abbrev pub ValidSoftR2 : Float → Type 0
+ValidSoftR2 x = F32InRange (1 // 64) (1024 // 1) x
+
+-- Valid inverse distance 1/r in [0, 8] and 1/r^2 in [0, 64]
+abbrev pub ValidInvR : Float → Type 0
+ValidInvR x = F32InRange 𝟘 (8 // 1) x
+
+abbrev pub ValidInvR2 : Float → Type 0
+ValidInvR2 x = F32InRange 𝟘 (64 // 1) x
+
+-- Valid particle / monopole mass-charge in [0, 1024] and pair product in [-16, 16]
+abbrev pub ValidMass : Float → Type 0
+ValidMass x = F32InRange 𝟘 (1024 // 1) x
+
+abbrev pub ValidQProd : Float → Type 0
+ValidQProd x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Valid force coefficient in [-8192, 8192]
+abbrev pub ValidCoeff : Float → Type 0
+ValidCoeff x = F32InRange (neg (8192 // 1)) (8192 // 1) x
+
+-- Valid convex weight in [0, 1]
+abbrev pub ValidWeight : Float → Type 0
+ValidWeight x = F32InRange 𝟘 (1 // 1) x
+
+-- 16-lane predicates
+abbrev pub ValidCoord16 : F32x16 → Type 0
+ValidCoord16 v =
+  ValidCoord v.l0 × ValidCoord v.l1 × ValidCoord v.l2 × ValidCoord v.l3
+  × ValidCoord v.l4 × ValidCoord v.l5 × ValidCoord v.l6 × ValidCoord v.l7
+  × ValidCoord v.l8 × ValidCoord v.l9 × ValidCoord v.l10 × ValidCoord v.l11
+  × ValidCoord v.l12 × ValidCoord v.l13 × ValidCoord v.l14 × ValidCoord v.l15
+
+abbrev pub ValidSoftR2_16 : F32x16 → Type 0
+ValidSoftR2_16 v =
+  ValidSoftR2 v.l0 × ValidSoftR2 v.l1 × ValidSoftR2 v.l2 × ValidSoftR2 v.l3
+  × ValidSoftR2 v.l4 × ValidSoftR2 v.l5 × ValidSoftR2 v.l6 × ValidSoftR2 v.l7
+  × ValidSoftR2 v.l8 × ValidSoftR2 v.l9 × ValidSoftR2 v.l10 × ValidSoftR2 v.l11
+  × ValidSoftR2 v.l12 × ValidSoftR2 v.l13 × ValidSoftR2 v.l14 × ValidSoftR2 v.l15

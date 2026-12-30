@@ -1,0 +1,58 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, 𝟘, ◌//◌
+
+-- Non-negative spectral Helmholtz wavenumber term alpha * k^2 in [0, 256]
+abbrev pub ValidAlphaK2 : Float → Type 0
+ValidAlphaK2 x = F32InRange 𝟘 (256 // 1) x
+
+-- Pole-free Helmholtz denominator in [1, 512]
+abbrev pub ValidDenom : Float → Type 0
+ValidDenom x = F32InRange (1 // 1) (512 // 1) x
+
+-- Contractive inverse Helmholtz denominator in [0, 1]
+abbrev pub ValidInvDenom : Float → Type 0
+ValidInvDenom x = F32InRange 𝟘 (1 // 1) x
+
+-- Spectral mode / physical field value in [-64, 64]
+abbrev pub ValidMode : Float → Type 0
+ValidMode x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+-- Physical velocity / height / gradient in [-16, 16]
+abbrev pub ValidState : Float → Type 0
+ValidState x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Coupling step parameter (f*dt, h0*dt, g*dt) in [-1, 1]
+abbrev pub ValidStep : Float → Type 0
+ValidStep x = F32InRange (neg (1 // 1)) (1 // 1) x
+
+-- Updated state output in [-64, 64]
+abbrev pub ValidUpdate : Float → Type 0
+ValidUpdate x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+-- Non-negative perturbation energy in [0, 512]
+abbrev pub ValidEnergy : Float → Type 0
+ValidEnergy x = F32InRange 𝟘 (512 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD spectral Helmholtz solve
+abbrev pub ValidMode16 : F32x16 → Type 0
+ValidMode16 v =
+    ValidMode (v.l0) × ValidMode (v.l1)
+  × ValidMode (v.l2) × ValidMode (v.l3)
+  × ValidMode (v.l4) × ValidMode (v.l5)
+  × ValidMode (v.l6) × ValidMode (v.l7)
+  × ValidMode (v.l8) × ValidMode (v.l9)
+  × ValidMode (v.l10) × ValidMode (v.l11)
+  × ValidMode (v.l12) × ValidMode (v.l13)
+  × ValidMode (v.l14) × ValidMode (v.l15)
+
+abbrev pub ValidInvDenom16 : F32x16 → Type 0
+ValidInvDenom16 v =
+    ValidInvDenom (v.l0) × ValidInvDenom (v.l1)
+  × ValidInvDenom (v.l2) × ValidInvDenom (v.l3)
+  × ValidInvDenom (v.l4) × ValidInvDenom (v.l5)
+  × ValidInvDenom (v.l6) × ValidInvDenom (v.l7)
+  × ValidInvDenom (v.l8) × ValidInvDenom (v.l9)
+  × ValidInvDenom (v.l10) × ValidInvDenom (v.l11)
+  × ValidInvDenom (v.l12) × ValidInvDenom (v.l13)
+  × ValidInvDenom (v.l14) × ValidInvDenom (v.l15)

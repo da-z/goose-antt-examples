@@ -1,0 +1,114 @@
+{
+  "name": "rounding",
+  "entry": "main.goose",
+  "sources": [
+    "rounding.goose"
+  ],
+  "spec-mounts": {
+    "Rattle.core.specs": "spec_bridge/core_specs",
+    "Rattle.rounding.specs": "spec_bridge/rounding"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "use-floats": true,
+  "spec-imports": [
+    "use Rattle.rounding.specs as specs",
+    "from Prim.Native.Nat use ◌<◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "listed",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.listed bits",
+      "level": 0
+    },
+    {
+      "func": "mend",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x near at nearest",
+      "level": 0
+    },
+    {
+      "func": "mend_exp2",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x near 0x3b429d37 0x3f804385) 0xbcf3a937 0x3f7ac6b1",
+      "level": 0
+    },
+    {
+      "func": "mend_ln",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x near 0x3c413d3a 0xc08e158f) 0x41178feb 0x400fe5e7) 0x4c5d65a5 0x418f034b) 0x65d890d3 0x4254d1f9) 0x6f31a8ec 0x42845a89",
+      "level": 0
+    },
+    {
+      "func": "mend_log10",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x near 0x0efeee7a 0xc1e99d23",
+      "level": 0
+    },
+    {
+      "func": "mend_ln_1p",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x near 0x35400003 0x353fffff) 0x3710001b 0x370ffff3) 0x3efd81ad 0x3ecdeee1) 0x41078feb 0x400fe5e7) 0x65d890d3 0x4254d1f9) 0x6f31a8ec 0x42845a89) 0xb53ffffd 0xb5400001) 0xb70fffe5 0xb710000d) 0xbb0ec8c4 0xbb0ef0a5",
+      "level": 0
+    },
+    {
+      "func": "mend_sinh",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x near 0x3a1285ff 0x3a1285ff) 0xba1285ff 0xba1285ff",
+      "level": 0
+    },
+    {
+      "func": "mend_asinh",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x (specs.mend x near 0x4bdd65a5 0x418f034b) 0x655890d3 0x4254d1f9) 0x6eb1a8ec 0x42845a89) 0xcbdd65a5 0xc18f034b) 0xe55890d3 0xc254d1f9) 0xeeb1a8ec 0xc2845a89",
+      "level": 0
+    },
+    {
+      "func": "mend_acosh",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x near 0x655890d3 0x4254d1f9) 0x6eb1a8ec 0x42845a89",
+      "level": 0
+    },
+    {
+      "func": "mend_acos",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x near 0x328885a3 0x3fc90fdb) 0x39826222 0x3fc907b5",
+      "level": 0
+    },
+    {
+      "func": "mend_atan",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result ≡ specs.mend x (specs.mend x near 0x3d8d6b23 0x3d8d31c3) 0xbd8d6b23 0xbd8d31c3",
+      "level": 0
+    },
+    {
+      "func": "f32_abs_bits",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result < 2147483648",
+      "level": 0
+    },
+    {
+      "func": "f32_sign_bit",
+      "file": "rounding.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "result < 2",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

@@ -1,0 +1,77 @@
+{
+  "name": "rad_transfer",
+  "entry": "main.goose",
+  "sources": ["rad_core.goose"],
+  "spec-mounts": {
+    "RadTransferSpec": "specs"
+  },
+  "spec-imports": [
+    "from RadTransferSpec use Denom16, InRange, UnitInterval, ValidAsym, ValidInvD, ValidLayer, ValidRefl, ValidRefl16, ValidSsa",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "rad_gamma1",
+    "rad_gamma2",
+    "rad_two_stream_denom",
+    "rad_add_denom",
+    "rad_add_refl",
+    "rad_add_trans",
+    "rad_add_energy",
+    "rad_add_denom16"
+  ],
+  "contracts": [
+    {
+      "func": "rad_gamma1",
+      "file": "rad_core.goose",
+      "requires-antt": "ValidSsa ssa × ValidAsym g",
+      "ensures-antt": "InRange (1 // 8) (2 // 1) result"
+    },
+    {
+      "func": "rad_gamma2",
+      "file": "rad_core.goose",
+      "requires-antt": "ValidSsa ssa × ValidAsym g",
+      "ensures-antt": "UnitInterval result × (val result ≤ val (model.rad_gamma1 ssa g))"
+    },
+    {
+      "func": "rad_two_stream_denom",
+      "file": "rad_core.goose",
+      "requires-antt": "InRange (1 // 16) (2 // 1) k × InRange (1 // 8) (2 // 1) g1 × UnitInterval e2",
+      "ensures-antt": "InRange (1 // 16) (4 // 1) result"
+    },
+    {
+      "func": "rad_add_denom",
+      "file": "rad_core.goose",
+      "requires-antt": "ValidRefl r1 × ValidRefl r2",
+      "ensures-antt": "InRange (1 // 16) 𝟙 result"
+    },
+    {
+      "func": "rad_add_refl",
+      "file": "rad_core.goose",
+      "requires-antt": "ValidLayer r1 t1 × ValidRefl r2 × ValidInvD r1 r2 inv_d",
+      "ensures-antt": "UnitInterval result × (val r1 ≤ val result)"
+    },
+    {
+      "func": "rad_add_trans",
+      "file": "rad_core.goose",
+      "requires-antt": "(r1 : Float) × (r2 : Float) × ValidLayer r1 t1 × ValidLayer r2 t2 × ValidInvD r1 r2 inv_d",
+      "ensures-antt": "UnitInterval result"
+    },
+    {
+      "func": "rad_add_energy",
+      "file": "rad_core.goose",
+      "requires-antt": "ValidLayer r1 t1 × ValidLayer r2 t2 × ValidInvD r1 r2 inv_d",
+      "ensures-antt": "UnitInterval result"
+    },
+    {
+      "func": "rad_add_denom16",
+      "file": "rad_core.goose",
+      "requires-antt": "ValidRefl16 r1 × ValidRefl16 r2",
+      "ensures-antt": "Denom16 result × (result.l0 ≡ model.rad_add_denom r1.l0 r2.l0) × (result.l15 ≡ model.rad_add_denom r1.l15 r2.l15)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

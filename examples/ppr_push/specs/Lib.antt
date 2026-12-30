@@ -1,0 +1,42 @@
+-- Andersen-Chung-Lang Local-Push Personalized PageRank specifications (zero axioms).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, neg
+
+abbrev pub ValidProb : Float → Type 0
+ValidProb x = F32InRange 𝟘 (2 // 1) x
+
+abbrev pub ValidProbOut : Float → Type 0
+ValidProbOut x = F32InRange 𝟘 (4 // 1) x
+
+abbrev pub ValidAlpha : Float → Type 0
+ValidAlpha x = F32InRange (1 // 16) (1 // 2) x
+
+abbrev pub ValidDamp : Float → Type 0
+ValidDamp x = F32InRange (1 // 2) 𝟙 x
+
+abbrev pub ValidInvDeg : Float → Type 0
+ValidInvDeg x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidThresh : Float → Type 0
+ValidThresh x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidFlag : Float → Type 0
+ValidFlag x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidRawMass : Float → Type 0
+ValidRawMass x = F32InRange (neg (2 // 1)) (4 // 1) x
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidProb16 : F32x16 → Type 0
+ValidProb16 v = All16 ValidProb v
+
+abbrev pub ValidProbOut16 : F32x16 → Type 0
+ValidProbOut16 v = All16 ValidProbOut v

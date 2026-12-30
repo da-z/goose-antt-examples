@@ -1,0 +1,61 @@
+{
+  "name": "sinkhorn_ot",
+  "entry": "main.goose",
+  "sources": ["ot_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "SinkhornOtSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from SinkhornOtSpec use ValidDiff, ValidCost, ValidExpArg, ValidGibbs, ValidMarg, ValidFloor, ValidScale, ValidAcc, ValidExpArg16, ValidGibbs16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "ot_sq_dist3",
+      "requires-antt": "ValidDiff dx × ValidDiff dy × ValidDiff dz",
+      "ensures-antt": "ValidCost result"
+    },
+    {
+      "func": "ot_gibbs_pade",
+      "requires-antt": "ValidExpArg z",
+      "ensures-antt": "ValidGibbs result"
+    },
+    {
+      "func": "ot_sinkhorn_scale",
+      "requires-antt": "ValidMarg marg × ValidAcc kv_sum × ValidFloor eps_floor",
+      "ensures-antt": "ValidScale result"
+    },
+    {
+      "func": "ot_nystrom_dot",
+      "requires-antt": "ValidCost acc × ValidScale u_val × ValidScale w_val",
+      "ensures-antt": "ValidAcc result"
+    },
+    {
+      "func": "ot_marg_err",
+      "requires-antt": "ValidMarg p_sum × ValidMarg target",
+      "ensures-antt": "ValidMarg result × (val p_sum ≡ val target → val result ≡ 𝟘)"
+    },
+    {
+      "func": "ot_cost_term",
+      "requires-antt": "ValidMarg p_val × ValidCost c_val",
+      "ensures-antt": "ValidCost result"
+    },
+    {
+      "func": "ot_converged",
+      "requires-antt": "ValidMarg marg_err × ValidMarg tol",
+      "ensures-antt": "result ≡ true → val marg_err ≤ val tol"
+    },
+    {
+      "func": "ot_gibbs_pade16",
+      "requires-antt": "ValidExpArg16 z",
+      "ensures-antt": "ValidGibbs16 result"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+from GooseLogic.Floats use Float, F32x16
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, neg
+
+-- Factor / basis entry in [-8, 8]
+abbrev pub ValidFactor : Float → Type 0
+ValidFactor x = F32InRange (neg (8 // 1)) (8 // 1) x
+
+-- Rademacher / CountSketch sign in [-1, 1]
+abbrev pub ValidSign : Float → Type 0
+ValidSign x = F32InRange (neg (1 // 1)) (1 // 1) x
+
+-- Inverse norm / scale factor in [0, 64]
+abbrev pub ValidInvNorm : Float → Type 0
+ValidInvNorm x = F32InRange 𝟘 (64 // 1) x
+
+-- Accumulator / projection value in [-128, 128]
+abbrev pub ValidAcc : Float → Type 0
+ValidAcc x = F32InRange (neg (128 // 1)) (128 // 1) x
+
+-- Output value in [-256, 256] and scaled vector output in [-512, 512]
+abbrev pub ValidOut : Float → Type 0
+ValidOut x = F32InRange (neg (256 // 1)) (256 // 1) x
+
+abbrev pub ValidScaleOut : Float → Type 0
+ValidScaleOut x = F32InRange (neg (512 // 1)) (512 // 1) x
+
+-- Non-negative squared Frobenius norm / residual variance in [0, 256]
+abbrev pub ValidNorm2 : Float → Type 0
+ValidNorm2 x = F32InRange 𝟘 (256 // 1) x
+
+-- Non-negative squared error bound in [0, 65536]
+abbrev pub ValidErrSq : Float → Type 0
+ValidErrSq x = F32InRange 𝟘 (65536 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD low-rank reconstruction MAC
+abbrev pub ValidAcc16 : F32x16 → Type 0
+ValidAcc16 v =
+    ValidAcc (v.l0) × ValidAcc (v.l1)
+  × ValidAcc (v.l2) × ValidAcc (v.l3)
+  × ValidAcc (v.l4) × ValidAcc (v.l5)
+  × ValidAcc (v.l6) × ValidAcc (v.l7)
+  × ValidAcc (v.l8) × ValidAcc (v.l9)
+  × ValidAcc (v.l10) × ValidAcc (v.l11)
+  × ValidAcc (v.l12) × ValidAcc (v.l13)
+  × ValidAcc (v.l14) × ValidAcc (v.l15)
+
+abbrev pub ValidFactor16 : F32x16 → Type 0
+ValidFactor16 v =
+    ValidFactor (v.l0) × ValidFactor (v.l1)
+  × ValidFactor (v.l2) × ValidFactor (v.l3)
+  × ValidFactor (v.l4) × ValidFactor (v.l5)
+  × ValidFactor (v.l6) × ValidFactor (v.l7)
+  × ValidFactor (v.l8) × ValidFactor (v.l9)
+  × ValidFactor (v.l10) × ValidFactor (v.l11)
+  × ValidFactor (v.l12) × ValidFactor (v.l13)
+  × ValidFactor (v.l14) × ValidFactor (v.l15)
+
+abbrev pub ValidOut16 : F32x16 → Type 0
+ValidOut16 v =
+    ValidOut (v.l0) × ValidOut (v.l1)
+  × ValidOut (v.l2) × ValidOut (v.l3)
+  × ValidOut (v.l4) × ValidOut (v.l5)
+  × ValidOut (v.l6) × ValidOut (v.l7)
+  × ValidOut (v.l8) × ValidOut (v.l9)
+  × ValidOut (v.l10) × ValidOut (v.l11)
+  × ValidOut (v.l12) × ValidOut (v.l13)
+  × ValidOut (v.l14) × ValidOut (v.l15)

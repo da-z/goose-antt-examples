@@ -1,0 +1,17 @@
+{
+  "name": "theorems",
+  "src": "../../../../upstream/rattle/rattle/examples/ray_tracer/theorems/specs",
+  "mounts": {
+    "std": "../../../../upstream/rattle/antt/lib",
+    "native": "../../../../upstream/rattle/antt/lib/native",
+    "reals": "../../../../upstream/rattle/antt/lib/reals",
+    "RattleIntegers": "../../../../upstream/rattle/rattle/logic/semantics/integers",
+    "RattleFloats": "../../../../upstream/rattle/rattle/logic/floats",
+    "Rattle.optics.types": "../../.goose-antt/types",
+    "Rattle.optics.specs": "../optics",
+    "Rattle.theorems.specs": "."
+  },
+  "native-extensions": [
+    "nat"
+  ]
+}

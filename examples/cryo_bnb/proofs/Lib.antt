@@ -1,0 +1,323 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/cryo_bnb`
+-- (Cryo-EM Branch-and-Bound orientation search core kernels).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_lt, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_mul_bound, f32_sub_bound, fl_0, fl_2, fl_4, fl_16,
+    fl_32, fl_512, fl_in_range, fl_int, in_range32, nonneg_mul_bound, sq_bound
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg, fl_error, fl_mono
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, underflow_error, unit_error, val
+from reals.Rational.Rat use neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra, stable, ≤_dec
+from reals.Solver.Order use abs_of_nonneg
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use CryoBnbSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, exact dyadic grid points, and rounding helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_528 : fl binary32 (528 // 1) ≡ 528 // 1
+fl_528 = fl_int 528 omega (528 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_2048 : fl binary32 (2048 // 1) ≡ 2048 // 1
+fl_2048 = fl_int 2048 omega (2048 // 1) (ring (reify atom) unfold alike in tt)
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+in_range_0 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+in_range_0 lo hi flo fhi hlo hhi =
+    fl_in_range z32 𝟘 lo hi lit_0.0 (lit_0.1 ∙ sym fl_0) flo fhi hlo hhi
+
+fl_err_nonneg : (q B eps : ℚ) → 𝟘 ≤ q → q ≤ B
+    → unit_error binary32 * B + underflow_error binary32 ≤ eps
+    → (fl binary32 q ≤ q + eps) × (q ≤ fl binary32 q + eps)
+fl_err_nonneg q B eps h0 hB hbound =
+    let (e_hi, e_lo) = fl_error binary32 q in
+    let habs = abs_of_nonneg ℚ_algebra q h0 in
+    (lin (e_hi & habs & hB & hbound) (reify atom) unfold follows in tt,
+     lin (e_lo & habs & hB & hbound) (reify atom) unfold follows in tt)
+
+fl_err_sym : (q B eps : ℚ) → (𝟘 - B) ≤ q → q ≤ B
+    → unit_error binary32 * B + underflow_error binary32 ≤ eps
+    → (fl binary32 q ≤ q + eps) × (q ≤ fl binary32 q + eps)
+fl_err_sym q B eps hlo hhi hbound = elim (≤_dec 𝟘 q) [
+    inl h0 ↦ fl_err_nonneg q B eps h0 hhi hbound
+  | inr hneg ↦
+      let h0 : 𝟘 ≤ neg q = lin hneg (reify atom) unfold follows in tt in
+      let hB : neg q ≤ B = lin hlo (reify atom) unfold follows in tt in
+      let (e1, e2) = fl_err_nonneg (neg q) B eps h0 hB hbound in
+      let fn = fl-neg binary32 q in
+      (lin (e2 & fn) (reify atom) unfold follows in tt,
+       lin (e1 & fn) (reify atom) unfold follows in tt)
+]
+
+f32_sub_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x ≡ val y → val (f32_sub x y) ≡ 𝟘
+f32_sub_val_zero x y xf yf hxy =
+    let h0 : val x - val y ≡ 𝟘 =
+        ap (λ q. q - val y) hxy ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+-- ---- 1. `bnb_sq_diff`
+
+pub bnb_sq_diff_proof : needs.bnb_sq_diff-goal
+unfolding model.bnb_sq_diff
+bnb_sq_diff_proof a b (ha, hb) =
+    let d = f32_sub a b in
+    let hd : F32InRange (neg (4 // 1)) (4 // 1) d =
+        f32_sub_bound a b (neg (4 // 1)) (4 // 1) ha.0 hb.0 (fl_neg (4 // 1) fl_4) fl_4
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (ha.1 & hb.2) (reify atom) unfold follows in tt)
+            (lin (ha.2 & hb.1) (reify atom) unfold follows in tt) in
+    let (hsq0, hsq1) = sq_bound (val d) (4 // 1)
+        (lin hd.1 (reify atom) unfold follows in tt) hd.2 in
+    let hres : specs.ValidTerm (f32_mul d d) =
+        f32_mul_bound d d 𝟘 (16 // 1) hd.0 hd.0 fl_0 fl_16
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hsq0 (lin hsq1 (reify atom) unfold follows in tt) in
+    let hz : val a ≡ val b → val (f32_mul d d) ≡ 𝟘 = λ hab.
+        let ed : val d ≡ 𝟘 = f32_sub_val_zero a b ha.0 hb.0 hab in
+        f32_mul_val_zero d d hd.0 hd.0
+            (ap (λ q. q * val d) ed ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hz)
+
+-- ---- 2. `bnb_partial_monotone`
+
+pub bnb_partial_monotone_proof : needs.bnb_partial_monotone-goal
+unfolding model.bnb_partial_monotone
+bnb_partial_monotone_proof acc term (hacc, hterm) =
+    let hres : F32InRange 𝟘 (528 // 1) (f32_add acc term) =
+        f32_add_bound acc term 𝟘 (528 // 1) hacc.0 hterm.0 fl_0 fl_528
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hacc.1 & hterm.1) (reify atom) unfold follows in tt)
+            (lin (hacc.2 & hterm.2) (reify atom) unfold follows in tt) in
+    let (_, rv) = add_val binary32 acc term hacc.0 hterm.0
+        (in_range32 (val acc + val term)
+            (lin (hacc.1 & hterm.1) (reify atom) unfold follows in tt)
+            (lin (hacc.2 & hterm.2) (reify atom) unfold follows in tt)) in
+    let hle : val acc ≤ val acc + val term =
+        lin hterm.1 (reify atom) unfold follows in tt in
+    let hmono : val acc ≤ val (f32_add acc term) =
+        lin (hacc.3 & fl_mono binary32 (val acc) (val acc + val term) hle & rv)
+            (reify atom) unfold follows in tt in
+    (hres, hmono)
+
+-- ---- 3. `bnb_partial_prune`
+
+pub bnb_partial_prune_proof : needs.bnb_partial_prune-goal
+unfolding model.bnb_partial_prune
+bnb_partial_prune_proof partial_d2 best_d2 (hpart, hbest) h =
+    (lt_iff best_d2 partial_d2 hbest.0 hpart.0).0 (subst T (sym h) tt)
+
+-- ---- 4. `bnb_tri_lb`
+
+clamp_lo_0 : (raw dist_c : Float)
+    → F32InRange (neg (32 // 1)) (32 // 1) raw
+    → specs.ValidDist dist_c
+    → val raw ≤ val dist_c
+    → let r = cond (f32_lt raw z32) z32 raw in specs.ValidDist r × (val r ≤ val dist_c)
+clamp_lo_0 raw dist_c hraw hdc hraw_le_dc = go (f32_lt raw z32) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt raw z32
+        → let r = cond b z32 raw in specs.ValidDist r × (val r ≤ val dist_c)
+    go true _ =
+        (in_range_0 𝟘 (32 // 1) fl_0 fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+         lin (lit_0.1 & hdc.1) (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val raw < val z32) =
+            λ h. subst T (sym hc) ((lt_iff raw z32 hraw.0 lit_0.0).1 h) in
+        let h0 : 𝟘 ≤ val raw =
+            lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        ((hraw.0, h0, hraw.2, hraw.3), hraw_le_dc)
+
+pub bnb_tri_lb_proof : needs.bnb_tri_lb-goal
+unfolding model.bnb_tri_lb
+bnb_tri_lb_proof dist_c radius (hdc, hrad) =
+    let raw = f32_sub dist_c radius in
+    let hraw : F32InRange (neg (32 // 1)) (32 // 1) raw =
+        f32_sub_bound dist_c radius (neg (32 // 1)) (32 // 1) hdc.0 hrad.0
+            (fl_neg (32 // 1) fl_32) fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hdc.1 & hrad.2) (reify atom) unfold follows in tt)
+            (lin (hdc.2 & hrad.1) (reify atom) unfold follows in tt) in
+    let (_, rawv) = sub_val binary32 dist_c radius hdc.0 hrad.0
+        (in_range32 (val dist_c - val radius)
+            (lin (hdc.1 & hrad.2) (reify atom) unfold follows in tt)
+            (lin (hdc.2 & hrad.1) (reify atom) unfold follows in tt)) in
+    let hsub_le : val dist_c - val radius ≤ val dist_c =
+        lin hrad.1 (reify atom) unfold follows in tt in
+    let hraw_le_dc : val raw ≤ val dist_c =
+        lin (rawv & fl_mono binary32 (val dist_c - val radius) (val dist_c) hsub_le & hdc.3)
+            (reify atom) unfold follows in tt in
+    clamp_lo_0 raw dist_c hraw hdc hraw_le_dc
+
+-- ---- 5. `bnb_cluster_prune`
+
+pub bnb_cluster_prune_proof : needs.bnb_cluster_prune-goal
+unfolding model.bnb_cluster_prune
+bnb_cluster_prune_proof dist_c radius best_d (hdc, hrad, hbest) h =
+    let lb = f32_sub dist_c radius in
+    let (lbf, lbv) = sub_val binary32 dist_c radius hdc.0 hrad.0
+        (in_range32 (val dist_c - val radius)
+            (lin (hdc.1 & hrad.2) (reify atom) unfold follows in tt)
+            (lin (hdc.2 & hrad.1) (reify atom) unfold follows in tt)) in
+    let hlt : val best_d < val lb =
+        (lt_iff best_d lb hbest.0 lbf).0 (subst T (sym h) tt) in
+    let (e_hi, _) = fl_err_sym (val dist_c - val radius) (32 // 1) (1 // 1024)
+        (lin (hdc.1 & hrad.2) (reify atom) unfold follows in tt)
+        (lin (hdc.2 & hrad.1) (reify atom) unfold follows in tt)
+        (lin tt (reify atom) unfold follows in tt) in
+    lin (hlt & lbv & e_hi) (reify atom) unfold follows in tt
+
+-- ---- 6. `bnb_sq_prune_gate`
+
+pub bnb_sq_prune_gate_proof : needs.bnb_sq_prune_gate-goal
+unfolding model.bnb_sq_prune_gate
+bnb_sq_prune_gate_proof dist_c2 bound_d (hdc2, hbd) h =
+    let (p0, p1) = nonneg_mul_bound (val bound_d) (val bound_d) (32 // 1) (32 // 1)
+        hbd.1 hbd.2 hbd.1 hbd.2 in
+    let b2 = f32_mul bound_d bound_d in
+    let (b2f, b2v) = mul_val binary32 bound_d bound_d hbd.0 hbd.0
+        (in_range32 (val bound_d * val bound_d)
+            (lin p0 (reify atom) unfold follows in tt)
+            (lin p1 (reify atom) unfold follows in tt)) in
+    let hlt : val b2 < val dist_c2 =
+        (lt_iff b2 dist_c2 b2f hdc2.0).0 (subst T (sym h) tt) in
+    let (_, e_lo) = fl_err_nonneg (val bound_d * val bound_d) (1024 // 1) (1 // 1024)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+        (lin tt (reify atom) unfold follows in tt) in
+    lin (hlt & b2v & e_lo) (reify atom) unfold follows in tt
+
+-- ---- 7. `bnb_best_update`
+
+pub bnb_best_update_proof : needs.bnb_best_update-goal
+unfolding model.bnb_best_update
+bnb_best_update_proof cur_best cand (hcur, hcand) = go (f32_lt cand cur_best) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt cand cur_best
+        → let r = cond b cand cur_best in
+          specs.ValidDistSq r × (val r ≤ val cur_best) × (val r ≤ val cand)
+    go true hc =
+        let hlt : val cand < val cur_best =
+            (lt_iff cand cur_best hcand.0 hcur.0).0 (subst T hc tt) in
+        (hcand,
+         lin hlt (reify atom) unfold follows in tt,
+         lin tt (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val cand < val cur_best) =
+            λ h. subst T (sym hc) ((lt_iff cand cur_best hcand.0 hcur.0).1 h) in
+        (hcur,
+         lin tt (reify atom) unfold follows in tt,
+         stable _ _ h_not_lt)
+
+-- ---- 8. `bnb_sq_diff16`
+
+bnb_sq_diff_lane : (a b : Float) → specs.ValidAmp a → specs.ValidAmp b
+    → specs.ValidTerm (model.bnb_sq_diff a b)
+bnb_sq_diff_lane a b ha hb = (bnb_sq_diff_proof a b (ha, hb)).0
+
+pub bnb_sq_diff16_proof : needs.bnb_sq_diff16-goal
+unfolding model.bnb_sq_diff16 model.bnb_sq_diff
+bnb_sq_diff16_proof a b
+    ((a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15),
+     (b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15)) =
+    (bnb_sq_diff_lane a.l0 b.l0 a0 b0,
+     bnb_sq_diff_lane a.l1 b.l1 a1 b1,
+     bnb_sq_diff_lane a.l2 b.l2 a2 b2,
+     bnb_sq_diff_lane a.l3 b.l3 a3 b3,
+     bnb_sq_diff_lane a.l4 b.l4 a4 b4,
+     bnb_sq_diff_lane a.l5 b.l5 a5 b5,
+     bnb_sq_diff_lane a.l6 b.l6 a6 b6,
+     bnb_sq_diff_lane a.l7 b.l7 a7 b7,
+     bnb_sq_diff_lane a.l8 b.l8 a8 b8,
+     bnb_sq_diff_lane a.l9 b.l9 a9 b9,
+     bnb_sq_diff_lane a.l10 b.l10 a10 b10,
+     bnb_sq_diff_lane a.l11 b.l11 a11 b11,
+     bnb_sq_diff_lane a.l12 b.l12 a12 b12,
+     bnb_sq_diff_lane a.l13 b.l13 a13 b13,
+     bnb_sq_diff_lane a.l14 b.l14 a14 b14,
+     bnb_sq_diff_lane a.l15 b.l15 a15 b15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+amp_0 : specs.ValidAmp z32
+amp_0 = in_range_0 (neg (2 // 1)) (2 // 1) (fl_neg (2 // 1) fl_2) fl_2
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+distsq_0 : specs.ValidDistSq z32
+distsq_0 = in_range_0 𝟘 (512 // 1) fl_0 fl_512
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+term_0 : specs.ValidTerm z32
+term_0 = in_range_0 𝟘 (16 // 1) fl_0 fl_16
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+dist_0 : specs.ValidDist z32
+dist_0 = in_range_0 𝟘 (32 // 1) fl_0 fl_32
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+distc2_0 : F32InRange 𝟘 (2048 // 1) z32
+distc2_0 = in_range_0 𝟘 (2048 // 1) fl_0 fl_2048
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+amp16_0 : specs.ValidAmp16 z32x16
+amp16_0 = (amp_0, amp_0, amp_0, amp_0, amp_0, amp_0, amp_0, amp_0,
+           amp_0, amp_0, amp_0, amp_0, amp_0, amp_0, amp_0, amp_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    bnb_sq_diff_ok = bnb_sq_diff_proof;
+    bnb_sq_diff_inhabited = (z32, z32, (amp_0, amp_0));
+    bnb_partial_monotone_ok = bnb_partial_monotone_proof;
+    bnb_partial_monotone_inhabited = (z32, z32, (distsq_0, term_0));
+    bnb_partial_prune_ok = bnb_partial_prune_proof;
+    bnb_partial_prune_inhabited = (z32, z32, (distsq_0, distsq_0));
+    bnb_tri_lb_ok = bnb_tri_lb_proof;
+    bnb_tri_lb_inhabited = (z32, z32, (dist_0, dist_0));
+    bnb_cluster_prune_ok = bnb_cluster_prune_proof;
+    bnb_cluster_prune_inhabited = (z32, z32, z32, (dist_0, dist_0, dist_0));
+    bnb_sq_prune_gate_ok = bnb_sq_prune_gate_proof;
+    bnb_sq_prune_gate_inhabited = (z32, z32, (distc2_0, dist_0));
+    bnb_best_update_ok = bnb_best_update_proof;
+    bnb_best_update_inhabited = (z32, z32, (distsq_0, distsq_0));
+    bnb_sq_diff16_ok = bnb_sq_diff16_proof;
+    bnb_sq_diff16_inhabited = (z32x16, z32x16, (amp16_0, amp16_0))
+}

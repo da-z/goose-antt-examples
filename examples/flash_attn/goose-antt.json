@@ -1,0 +1,63 @@
+{
+  "name": "flash_attn",
+  "entry": "main.goose",
+  "sources": ["flash_core.goose", "main.goose"],
+  "check-non-vacuity": true,
+  "spec-mounts": { "FlashAttnSpec": "specs" },
+  "spec-imports": [
+    "from FlashAttnSpec use InRange, UnitF32, ValidScore, ValidPos, AllValidScore16, AllMaxEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, ◌≤◌, ◌<◌, neg",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "flash_core.goose",
+      "func": "fa_causal_score",
+      "requires-antt": "ValidScore score × ValidPos q_pos × ValidPos k_pos",
+      "ensures-antt": "ValidScore result × ((val q_pos < val k_pos) → (val result ≡ neg (1024 // 1))) × ((val k_pos ≤ val q_pos) → (val result ≡ val score))"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_online_max",
+      "requires-antt": "ValidScore m_old × ValidScore m_blk",
+      "ensures-antt": "ValidScore result × (val m_old ≤ val result) × (val m_blk ≤ val result)"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_rescale_shift",
+      "requires-antt": "ValidScore m_old × ValidScore m_new",
+      "ensures-antt": "InRange (neg (2048 // 1)) 𝟘 result × ((val m_old ≡ val m_new) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_online_denom",
+      "requires-antt": "InRange 𝟘 (4096 // 1) l_old × UnitF32 alpha × InRange (1 // 64) (1024 // 1) l_blk",
+      "ensures-antt": "InRange (1 // 64) (5120 // 1) result"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_online_acc",
+      "requires-antt": "InRange (neg (256 // 1)) (256 // 1) o_old × UnitF32 alpha × InRange (neg (256 // 1)) (256 // 1) pv_blk",
+      "ensures-antt": "InRange (neg (512 // 1)) (512 // 1) result × ((val alpha ≡ 𝟙) → (val pv_blk ≡ 𝟘) → (val result ≡ val o_old))"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_final_norm",
+      "requires-antt": "InRange (neg (512 // 1)) (512 // 1) o_acc × InRange (1 // 64) (5120 // 1) l_acc",
+      "ensures-antt": "InRange (neg (32768 // 1)) (32768 // 1) result × ((val o_acc ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_bwd_ds",
+      "requires-antt": "UnitF32 p × InRange (neg (64 // 1)) (64 // 1) dp × InRange (neg (64 // 1)) (64 // 1) d_i × UnitF32 scale",
+      "ensures-antt": "InRange (neg (128 // 1)) (128 // 1) result × ((val p ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "flash_core.goose",
+      "func": "fa_online_max16",
+      "requires-antt": "AllValidScore16 m_old × AllValidScore16 m_blk",
+      "ensures-antt": "AllValidScore16 result × AllMaxEq16 model.fa_online_max m_old m_blk result"
+    }
+  ]
+}

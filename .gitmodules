@@ -1,0 +1,3 @@
+[submodule "upstream/goose-antt"]
+	path = upstream/goose-antt
+	url = https://github.com/da-z/goose-antt.git

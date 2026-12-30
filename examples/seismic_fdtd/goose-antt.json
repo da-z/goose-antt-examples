@@ -1,0 +1,78 @@
+{
+  "name": "seismic_fdtd",
+  "entry": "main.goose",
+  "sources": ["seismic_core.goose"],
+  "spec-mounts": {
+    "SeismicFdtdSpec": "specs"
+  },
+  "spec-imports": [
+    "from SeismicFdtdSpec use InRange, ValidDamp, ValidDiff, ValidDtDx, ValidModulus, ValidRho, ValidStress, ValidStress16, ValidVel, ValidVel16, VelOut16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌-◌, ◌*◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "seis_cfl_ok",
+    "seis_diff_fd",
+    "seis_vel_step",
+    "seis_normal_stress_step",
+    "seis_shear_stress_step",
+    "seis_pml_damp",
+    "seis_ke_density",
+    "seis_vel_step16"
+  ],
+  "contracts": [
+    {
+      "func": "seis_cfl_ok",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidDtDx dt_dx × InRange 𝟘 (16 // 1) vp_max",
+      "ensures-antt": "(result ≡ true) → (val dt_dx * val vp_max ≤ 33 // 64)"
+    },
+    {
+      "func": "seis_diff_fd",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidVel f_hi × ValidVel f_lo",
+      "ensures-antt": "ValidDiff result × (val (model.seis_diff_fd f_lo f_hi) ≡ 𝟘 - val result)"
+    },
+    {
+      "func": "seis_vel_step",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidVel v × ValidStress div_s × ValidDtDx dt_inv_rho_dx",
+      "ensures-antt": "InRange (𝟘 - (256 // 1)) (256 // 1) result"
+    },
+    {
+      "func": "seis_normal_stress_step",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidStress s × ValidDiff d_self × ValidDiff d_other1 × ValidDiff d_other2 × ValidModulus lam × ValidModulus two_mu × ValidDtDx dt_dx",
+      "ensures-antt": "InRange (𝟘 - (8192 // 1)) (8192 // 1) result"
+    },
+    {
+      "func": "seis_shear_stress_step",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidStress s × ValidDiff d1 × ValidDiff d2 × ValidModulus mu × ValidDtDx dt_dx",
+      "ensures-antt": "InRange (𝟘 - (4096 // 1)) (4096 // 1) result × (val (model.seis_shear_stress_step s d2 d1 mu dt_dx) ≡ val result)"
+    },
+    {
+      "func": "seis_pml_damp",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidVel u × ValidDamp damp",
+      "ensures-antt": "ValidVel result × ((𝟘 ≤ val u) → ((𝟘 ≤ val result) × (val result ≤ val u))) × ((val u ≤ 𝟘) → ((val u ≤ val result) × (val result ≤ 𝟘)))"
+    },
+    {
+      "func": "seis_ke_density",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidVel vx × ValidVel vy × ValidVel vz × ValidRho rho",
+      "ensures-antt": "InRange 𝟘 (65536 // 1) result"
+    },
+    {
+      "func": "seis_vel_step16",
+      "file": "seismic_core.goose",
+      "requires-antt": "ValidVel16 v × ValidStress16 div_s × ValidDtDx coeff",
+      "ensures-antt": "VelOut16 result × (result.l0 ≡ model.seis_vel_step v.l0 div_s.l0 coeff) × (result.l15 ≡ model.seis_vel_step v.l15 div_s.l15 coeff)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

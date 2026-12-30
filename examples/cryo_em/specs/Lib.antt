@@ -1,0 +1,46 @@
+-- Domain specifications for Cryo-EM 3D Single-Particle Reconstruction (RELION CTF + Wiener + E-step).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌//◌, neg
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidCtf : Float → Type 0
+ValidCtf x = F32InRange (neg (2 // 1)) (2 // 1) x
+
+abbrev pub ValidInvSnr : Float → Type 0
+ValidInvSnr x = F32InRange (1 // 64) (16 // 1) x
+
+abbrev pub ValidWiener : Float → Type 0
+ValidWiener x = F32InRange (neg (128 // 1)) (128 // 1) x
+
+abbrev pub AllValidCtf16 : F32x16 → Type 0
+AllValidCtf16 v =
+    ValidCtf v.l0 × ValidCtf v.l1 × ValidCtf v.l2 × ValidCtf v.l3
+    × ValidCtf v.l4 × ValidCtf v.l5 × ValidCtf v.l6 × ValidCtf v.l7
+    × ValidCtf v.l8 × ValidCtf v.l9 × ValidCtf v.l10 × ValidCtf v.l11
+    × ValidCtf v.l12 × ValidCtf v.l13 × ValidCtf v.l14 × ValidCtf v.l15
+
+abbrev pub AllValidWiener16 : F32x16 → Type 0
+AllValidWiener16 v =
+    ValidWiener v.l0 × ValidWiener v.l1 × ValidWiener v.l2 × ValidWiener v.l3
+    × ValidWiener v.l4 × ValidWiener v.l5 × ValidWiener v.l6 × ValidWiener v.l7
+    × ValidWiener v.l8 × ValidWiener v.l9 × ValidWiener v.l10 × ValidWiener v.l11
+    × ValidWiener v.l12 × ValidWiener v.l13 × ValidWiener v.l14 × ValidWiener v.l15
+
+abbrev pub AllWienerEq16 : (Float → Float → Float) → F32x16 → Float → F32x16 → Type 0
+AllWienerEq16 f ctf inv_snr res =
+    (res.l0 ≡ f ctf.l0 inv_snr) × (res.l1 ≡ f ctf.l1 inv_snr)
+    × (res.l2 ≡ f ctf.l2 inv_snr) × (res.l3 ≡ f ctf.l3 inv_snr)
+    × (res.l4 ≡ f ctf.l4 inv_snr) × (res.l5 ≡ f ctf.l5 inv_snr)
+    × (res.l6 ≡ f ctf.l6 inv_snr) × (res.l7 ≡ f ctf.l7 inv_snr)
+    × (res.l8 ≡ f ctf.l8 inv_snr) × (res.l9 ≡ f ctf.l9 inv_snr)
+    × (res.l10 ≡ f ctf.l10 inv_snr) × (res.l11 ≡ f ctf.l11 inv_snr)
+    × (res.l12 ≡ f ctf.l12 inv_snr) × (res.l13 ≡ f ctf.l13 inv_snr)
+    × (res.l14 ≡ f ctf.l14 inv_snr) × (res.l15 ≡ f ctf.l15 inv_snr)

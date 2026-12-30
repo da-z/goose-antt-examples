@@ -1,0 +1,417 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/cryo_em`
+-- (Cryo-EM 3D Single-Particle Reconstruction: RELION CTF + Wiener + E-step).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_mul, f32_neg, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_mul_unit, f32_sub_bound,
+    fl_0, fl_1, fl_2, fl_4, fl_8, fl_16, fl_32, fl_64, fl_128, fl_256, fl_1024, fl_4096,
+    fl_div64, fl_in_range, in_range32, nonneg_mul_bound, sq_bound, sym_mul_sym
+from RattleFloats.Proofs.FloatOps use add_val, div_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌//◌, ◌<◌, ◌≤◌
+from native.Rat use mul-inv_of_pos
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use CryoEmSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, dyadic bounds, and exactness helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_1_64 : fl binary32 (1 // 64) ≡ 1 // 64
+fl_1_64 = fl_div64 1 omega (1 // 64) (ring (reify atom) unfold alike in tt)
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+abbrev one32 : Float
+one32 = f32_of_nat 1
+
+in_range_0 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+in_range_0 lo hi flo fhi hlo hhi =
+    fl_in_range z32 𝟘 lo hi lit_0.0 (lit_0.1 ∙ sym fl_0) flo fhi hlo hhi
+
+in_range_1 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟙 → 𝟙 ≤ hi → F32InRange lo hi one32
+in_range_1 lo hi flo fhi hlo hhi =
+    fl_in_range one32 𝟙 lo hi lit_1.0 (lit_1.1 ∙ sym fl_1) flo fhi hlo hhi
+
+unit_0 : specs.UnitF32 z32
+unit_0 = in_range_0 𝟘 𝟙 fl_0 fl_1 (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+ctf_0 : specs.ValidCtf z32
+ctf_0 = in_range_0 (neg (2 // 1)) (2 // 1) (fl_neg (2 // 1) fl_2) fl_2
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+inv_snr_1 : specs.ValidInvSnr one32
+inv_snr_1 = in_range_1 (1 // 64) (16 // 1) fl_1_64 fl_16
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+f32_sym_mul_unit : (x u : Float) (A : ℚ)
+    → F32InRange (neg A) A x → specs.UnitF32 u
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul x u)
+f32_sym_mul_unit x u A (xf, hx0, hx1, _) (uf, hu0, hu1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val x) (val u) A 𝟙 hA0
+        (lin tt (reify atom) unfold follows in tt)
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hu0 (reify atom) unfold follows in tt) hu1 in
+    f32_mul_bound x u (neg A) A xf uf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_unit_mul_sym : (u x : Float) (A : ℚ)
+    → specs.UnitF32 u → F32InRange (neg A) A x
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul u x)
+f32_unit_mul_sym u x A (uf, hu0, hu1, _) (xf, hx0, hx1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val u) (val x) 𝟙 A
+        (lin tt (reify atom) unfold follows in tt) hA0
+        (lin hu0 (reify atom) unfold follows in tt) hu1
+        (lin hx0 (reify atom) unfold follows in tt) hx1 in
+    f32_mul_bound u x (neg A) A uf xf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_neg_sym : (x : Float) (A : ℚ) → F32InRange (neg A) A x → F32InRange (neg A) A (f32_neg x)
+f32_neg_sym x A (xf, hx0, hx1, xfl) =
+    let (rf, rv) = neg_val x xf in
+    (rf,
+     lin (rv & hx1) (reify atom) unfold follows in tt,
+     lin (rv & hx0) (reify atom) unfold follows in tt,
+     ap (fl binary32) rv ∙ fl_neg (val x) xfl ∙ sym rv)
+
+f32_sub_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x ≡ val y → val (f32_sub x y) ≡ 𝟘
+f32_sub_val_zero x y xf yf hxy =
+    let h0 : val x - val y ≡ 𝟘 =
+        ap (λ q. q - val y) hxy ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_div_val_zero : (x y : Float) → IsFinite x → IsFinite y → 𝟘 < val y → val x ≡ 𝟘 → val (f32_div x y) ≡ 𝟘
+f32_div_val_zero x y xf yf hy_pos hx0 =
+    let hy_nz : ¬ (val y ≡ 𝟘) = λ heq. lin (hy_pos & heq) (reify atom) unfold follows in tt in
+    let h0 : val x / val y ≡ 𝟘 =
+        ap (λ q. q * inv (val y)) hx0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = div_val binary32 x y xf yf hy_nz
+        (in_range32 (val x / val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+-- ---- 1. `cryo_ctf_phase`
+
+pub cryo_ctf_phase_proof : needs.cryo_ctf_phase-goal
+unfolding model.cryo_ctf_phase
+cryo_ctf_phase_proof s2 c_def c_cs (hs2, hdef, hcs) =
+    let p = f32_mul c_cs s2 in
+    let hp : F32InRange 𝟘 (16 // 1) p =
+        f32_mul_unit c_cs s2 (16 // 1) hcs hs2 fl_16 (lin tt (reify atom) unfold follows in tt) in
+    let d = f32_sub c_def p in
+    let hd : F32InRange (neg (32 // 1)) (32 // 1) d =
+        f32_sub_bound c_def p (neg (32 // 1)) (32 // 1) hdef.0 hp.0 (fl_neg (32 // 1) fl_32) fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hdef.1 & hp.2) (reify atom) unfold follows in tt)
+            (lin (hdef.2 & hp.1) (reify atom) unfold follows in tt) in
+    let hres : F32InRange (neg (32 // 1)) (32 // 1) (f32_mul d s2) =
+        f32_sym_mul_unit d s2 (32 // 1) hd hs2 fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hzero : (val s2 ≡ 𝟘) → val (f32_mul d s2) ≡ 𝟘 = λ hs0.
+        f32_mul_val_zero d s2 hd.0 hs2.0
+            (ap (λ q. val d * q) hs0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 2. `cryo_ctf_amp`
+
+pub cryo_ctf_amp_proof : needs.cryo_ctf_amp-goal
+unfolding model.cryo_ctf_amp
+cryo_ctf_amp_proof sin_chi cos_chi w_amp (hsin, hcos, hw) =
+    let omw = f32_sub one32 w_amp in
+    let homw : specs.UnitF32 omw =
+        f32_sub_bound one32 w_amp 𝟘 𝟙 lit_1.0 hw.0 fl_0 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & hw.2) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & hw.1) (reify atom) unfold follows in tt) in
+    let t1 = f32_mul omw sin_chi in
+    let ht1 : F32InRange (neg 𝟙) 𝟙 t1 =
+        f32_unit_mul_sym omw sin_chi 𝟙 homw hsin fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let t2 = f32_mul w_amp cos_chi in
+    let ht2 : F32InRange (neg 𝟙) 𝟙 t2 =
+        f32_unit_mul_sym w_amp cos_chi 𝟙 hw hcos fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let s = f32_add t1 t2 in
+    let hs : specs.ValidCtf s =
+        f32_add_bound t1 t2 (neg (2 // 1)) (2 // 1) ht1.0 ht2.0 (fl_neg (2 // 1) fl_2) fl_2
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (ht1.1 & ht2.1) (reify atom) unfold follows in tt)
+            (lin (ht1.2 & ht2.2) (reify atom) unfold follows in tt) in
+    f32_neg_sym s (2 // 1) hs
+
+-- ---- 3. `cryo_envelope`
+
+pub cryo_envelope_proof : needs.cryo_envelope-goal
+unfolding model.cryo_envelope
+cryo_envelope_proof b_val s2 (hb, hs2) =
+    let p = f32_mul b_val s2 in
+    let hp : F32InRange 𝟘 (16 // 1) p =
+        f32_mul_unit b_val s2 (16 // 1) hb hs2 fl_16 (lin tt (reify atom) unfold follows in tt) in
+    let d = f32_add one32 p in
+    let hd : F32InRange 𝟙 (32 // 1) d =
+        f32_add_bound one32 p 𝟙 (32 // 1) lit_1.0 hp.0 fl_1 fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & hp.1) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & hp.2) (reify atom) unfold follows in tt) in
+    let hd_pos : 𝟘 < val d = lin hd.1 (reify atom) unfold follows in tt in
+    let hres : specs.UnitF32 (f32_div one32 d) =
+        f32_div_bound one32 d 𝟘 𝟙 lit_1.0 hd.0 hd_pos fl_0 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin lit_1.1 (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & hd.1) (reify atom) unfold follows in tt) in
+    let hdc : (val s2 ≡ 𝟘) → val (f32_div one32 d) ≡ 𝟙 = λ hs0.
+        let hp0 : val p ≡ 𝟘 =
+            f32_mul_val_zero b_val s2 hb.0 hs2.0
+                (ap (λ q. val b_val * q) hs0 ∙ ring (reify atom) unfold alike in tt) in
+        let hd_sum : val one32 + val p ≡ 𝟙 =
+            ap (λ q. q + val p) lit_1.1 ∙ ap (λ q. 𝟙 + q) hp0 ∙ ring (reify atom) unfold alike in tt in
+        let (_, dv) = add_val binary32 one32 p lit_1.0 hp.0
+            (in_range32 (val one32 + val p)
+                (lin hd_sum (reify atom) unfold follows in tt)
+                (lin hd_sum (reify atom) unfold follows in tt)) in
+        let hd1 : val d ≡ 𝟙 = dv ∙ ap (fl binary32) hd_sum ∙ fl_1 in
+        let hd_nz : ¬ (val d ≡ 𝟘) = λ heq. lin (hd_pos & heq) (reify atom) unfold follows in tt in
+        let hq1 : val one32 / val d ≡ 𝟙 =
+            ap (λ q. q * inv (val d)) lit_1.1
+            ∙ ap (λ q. 𝟙 * inv q) hd1
+            ∙ mul-inv_of_pos 𝟙 (lin tt (reify atom) unfold follows in tt) in
+        let (_, rv) = div_val binary32 one32 d lit_1.0 hd.0 hd_nz
+            (in_range32 (val one32 / val d)
+                (lin hq1 (reify atom) unfold follows in tt)
+                (lin hq1 (reify atom) unfold follows in tt)) in
+        rv ∙ ap (fl binary32) hq1 ∙ fl_1 in
+    (hres, hdc)
+
+-- ---- 4. `cryo_wiener_filter`
+
+pub cryo_wiener_filter_proof : needs.cryo_wiener_filter-goal
+unfolding model.cryo_wiener_filter
+cryo_wiener_filter_proof ctf inv_snr (hc, hinv) =
+    let (sq0, sq1) = sq_bound (val ctf) (2 // 1)
+        (lin hc.1 (reify atom) unfold follows in tt) hc.2 in
+    let c2 = f32_mul ctf ctf in
+    let hc2 : F32InRange 𝟘 (4 // 1) c2 =
+        f32_mul_bound ctf ctf 𝟘 (4 // 1) hc.0 hc.0 fl_0 fl_4
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            sq0 (lin sq1 (reify atom) unfold follows in tt) in
+    let d = f32_add c2 inv_snr in
+    let hd : F32InRange (1 // 64) (32 // 1) d =
+        f32_add_bound c2 inv_snr (1 // 64) (32 // 1) hc2.0 hinv.0 fl_1_64 fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hc2.1 & hinv.1) (reify atom) unfold follows in tt)
+            (lin (hc2.2 & hinv.2) (reify atom) unfold follows in tt) in
+    let hd_pos : 𝟘 < val d = lin hd.1 (reify atom) unfold follows in tt in
+    let hres : specs.ValidWiener (f32_div ctf d) =
+        f32_div_bound ctf d (neg (128 // 1)) (128 // 1) hc.0 hd.0 hd_pos (fl_neg (128 // 1) fl_128) fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hc.1 & hd.1) (reify atom) unfold follows in tt)
+            (lin (hc.2 & hd.1) (reify atom) unfold follows in tt) in
+    let hzero : (val ctf ≡ 𝟘) → val (f32_div ctf d) ≡ 𝟘 =
+        f32_div_val_zero ctf d hc.0 hd.0 hd_pos in
+    (hres, hzero)
+
+-- ---- 5. `cryo_sq_diff`
+
+pub cryo_sq_diff_proof : needs.cryo_sq_diff-goal
+unfolding model.cryo_sq_diff
+cryo_sq_diff_proof obs pred ctf (hobs, hpred, hctf) =
+    let (p0, p1) = sym_mul_sym (val ctf) (val pred) (2 // 1) (4 // 1)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin hctf.1 (reify atom) unfold follows in tt) hctf.2
+        (lin hpred.1 (reify atom) unfold follows in tt) hpred.2 in
+    let cp = f32_mul ctf pred in
+    let hcp : F32InRange (neg (8 // 1)) (8 // 1) cp =
+        f32_mul_bound ctf pred (neg (8 // 1)) (8 // 1) hctf.0 hpred.0 (fl_neg (8 // 1) fl_8) fl_8
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin p0 (reify atom) unfold follows in tt)
+            (lin p1 (reify atom) unfold follows in tt) in
+    let d = f32_sub obs cp in
+    let hd : F32InRange (neg (16 // 1)) (16 // 1) d =
+        f32_sub_bound obs cp (neg (16 // 1)) (16 // 1) hobs.0 hcp.0 (fl_neg (16 // 1) fl_16) fl_16
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hobs.1 & hcp.2) (reify atom) unfold follows in tt)
+            (lin (hobs.2 & hcp.1) (reify atom) unfold follows in tt) in
+    let (sq0, sq1) = sq_bound (val d) (16 // 1)
+        (lin hd.1 (reify atom) unfold follows in tt) hd.2 in
+    let hres : F32InRange 𝟘 (256 // 1) (f32_mul d d) =
+        f32_mul_bound d d 𝟘 (256 // 1) hd.0 hd.0 fl_0 fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            sq0 (lin sq1 (reify atom) unfold follows in tt) in
+    let hzero : (val ctf ≡ 𝟘) → (val obs ≡ 𝟘) → val (f32_mul d d) ≡ 𝟘 = λ hctf0 hobs0.
+        let hcp0 : val cp ≡ 𝟘 =
+            f32_mul_val_zero ctf pred hctf.0 hpred.0
+                (ap (λ q. q * val pred) hctf0 ∙ ring (reify atom) unfold alike in tt) in
+        let hd0 : val d ≡ 𝟘 = f32_sub_val_zero obs cp hobs.0 hcp.0 (hobs0 ∙ sym hcp0) in
+        f32_mul_val_zero d d hd.0 hd.0
+            (ap (λ q. q * val d) hd0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 6. `cryo_log_weight`
+
+pub cryo_log_weight_proof : needs.cryo_log_weight-goal
+unfolding model.cryo_log_weight
+cryo_log_weight_proof sq_diff inv_2sig2 (hsq, hinv) =
+    let (p0, p1) = nonneg_mul_bound (val sq_diff) (val inv_2sig2) (256 // 1) (4 // 1)
+        hsq.1 hsq.2 hinv.1 hinv.2 in
+    let p = f32_mul sq_diff inv_2sig2 in
+    let hp : F32InRange 𝟘 (1024 // 1) p =
+        f32_mul_bound sq_diff inv_2sig2 𝟘 (1024 // 1) hsq.0 hinv.0 fl_0 fl_1024
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            p0 (lin p1 (reify atom) unfold follows in tt) in
+    let (rf, rv) = neg_val p hp.0 in
+    let hres : F32InRange (neg (1024 // 1)) 𝟘 (f32_neg p) =
+        (rf,
+         lin (rv & hp.2) (reify atom) unfold follows in tt,
+         lin (rv & hp.1) (reify atom) unfold follows in tt,
+         ap (fl binary32) rv ∙ fl_neg (val p) hp.3 ∙ sym rv) in
+    let hzero : (val sq_diff ≡ 𝟘) → val (f32_neg p) ≡ 𝟘 = λ hsq0.
+        let hp0 : val p ≡ 𝟘 =
+            f32_mul_val_zero sq_diff inv_2sig2 hsq.0 hinv.0
+                (ap (λ q. q * val inv_2sig2) hsq0 ∙ ring (reify atom) unfold alike in tt) in
+        rv ∙ ap neg hp0 ∙ ring (reify atom) unfold alike in tt in
+    (hres, hzero)
+
+-- ---- 7. `cryo_fsc_term`
+
+pub cryo_fsc_term_proof : needs.cryo_fsc_term-goal
+unfolding model.cryo_fsc_term
+cryo_fsc_term_proof num denom (hnum, hden) =
+    let hden_pos : 𝟘 < val denom = lin hden.1 (reify atom) unfold follows in tt in
+    let hres : F32InRange (neg (4096 // 1)) (4096 // 1) (f32_div num denom) =
+        f32_div_bound num denom (neg (4096 // 1)) (4096 // 1) hnum.0 hden.0 hden_pos
+            (fl_neg (4096 // 1) fl_4096) fl_4096
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hnum.1 & hden.1) (reify atom) unfold follows in tt)
+            (lin (hnum.2 & hden.1) (reify atom) unfold follows in tt) in
+    let hzero : (val num ≡ 𝟘) → val (f32_div num denom) ≡ 𝟘 =
+        f32_div_val_zero num denom hnum.0 hden.0 hden_pos in
+    (hres, hzero)
+
+-- ---- 8. `cryo_wiener_filter16`
+
+cryo_wiener_filter_lane : (c inv_snr : Float) → specs.ValidCtf c → specs.ValidInvSnr inv_snr
+    → specs.ValidWiener (model.cryo_wiener_filter c inv_snr)
+      × (model.cryo_wiener_filter c inv_snr ≡ model.cryo_wiener_filter c inv_snr)
+cryo_wiener_filter_lane c inv_snr hc hinv =
+    ((cryo_wiener_filter_proof c inv_snr (hc, hinv)).0, refl)
+
+pub cryo_wiener_filter16_proof : needs.cryo_wiener_filter16-goal
+unfolding model.cryo_wiener_filter16 model.cryo_wiener_filter
+cryo_wiener_filter16_proof ctf inv_snr
+    ((c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15), hinv) =
+    let l0 = cryo_wiener_filter_lane ctf.l0 inv_snr c0 hinv in
+    let l1 = cryo_wiener_filter_lane ctf.l1 inv_snr c1 hinv in
+    let l2 = cryo_wiener_filter_lane ctf.l2 inv_snr c2 hinv in
+    let l3 = cryo_wiener_filter_lane ctf.l3 inv_snr c3 hinv in
+    let l4 = cryo_wiener_filter_lane ctf.l4 inv_snr c4 hinv in
+    let l5 = cryo_wiener_filter_lane ctf.l5 inv_snr c5 hinv in
+    let l6 = cryo_wiener_filter_lane ctf.l6 inv_snr c6 hinv in
+    let l7 = cryo_wiener_filter_lane ctf.l7 inv_snr c7 hinv in
+    let l8 = cryo_wiener_filter_lane ctf.l8 inv_snr c8 hinv in
+    let l9 = cryo_wiener_filter_lane ctf.l9 inv_snr c9 hinv in
+    let l10 = cryo_wiener_filter_lane ctf.l10 inv_snr c10 hinv in
+    let l11 = cryo_wiener_filter_lane ctf.l11 inv_snr c11 hinv in
+    let l12 = cryo_wiener_filter_lane ctf.l12 inv_snr c12 hinv in
+    let l13 = cryo_wiener_filter_lane ctf.l13 inv_snr c13 hinv in
+    let l14 = cryo_wiener_filter_lane ctf.l14 inv_snr c14 hinv in
+    let l15 = cryo_wiener_filter_lane ctf.l15 inv_snr c15 hinv in
+    ((l0.0, l1.0, l2.0, l3.0, l4.0, l5.0, l6.0, l7.0,
+      l8.0, l9.0, l10.0, l11.0, l12.0, l13.0, l14.0, l15.0),
+     (l0.1, l1.1, l2.1, l3.1, l4.1, l5.1, l6.1, l7.1,
+      l8.1, l9.1, l10.1, l11.1, l12.1, l13.1, l14.1, l15.1))
+
+-- ---- Mechanical non-vacuity witnesses
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+all_ctf_0 : specs.AllValidCtf16 z32x16
+all_ctf_0 = (ctf_0, ctf_0, ctf_0, ctf_0, ctf_0, ctf_0, ctf_0, ctf_0,
+             ctf_0, ctf_0, ctf_0, ctf_0, ctf_0, ctf_0, ctf_0, ctf_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    cryo_ctf_phase_ok = cryo_ctf_phase_proof;
+    cryo_ctf_phase_inhabited =
+        (z32, z32, z32,
+         (unit_0,
+          in_range_0 (neg (16 // 1)) (16 // 1) (fl_neg (16 // 1) fl_16) fl_16
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+          in_range_0 𝟘 (16 // 1) fl_0 fl_16
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)));
+    cryo_ctf_amp_ok = cryo_ctf_amp_proof;
+    cryo_ctf_amp_inhabited =
+        let m1_1 = in_range_0 (neg 𝟙) 𝟙 (fl_neg 𝟙 fl_1) fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+        (z32, z32, z32, (m1_1, m1_1, unit_0));
+    cryo_envelope_ok = cryo_envelope_proof;
+    cryo_envelope_inhabited =
+        (z32, z32,
+         (in_range_0 𝟘 (16 // 1) fl_0 fl_16
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+          unit_0));
+    cryo_wiener_filter_ok = cryo_wiener_filter_proof;
+    cryo_wiener_filter_inhabited = (z32, one32, (ctf_0, inv_snr_1));
+    cryo_sq_diff_ok = cryo_sq_diff_proof;
+    cryo_sq_diff_inhabited =
+        let m4_4 = in_range_0 (neg (4 // 1)) (4 // 1) (fl_neg (4 // 1) fl_4) fl_4
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+        (z32, z32, z32, (m4_4, m4_4, ctf_0));
+    cryo_log_weight_ok = cryo_log_weight_proof;
+    cryo_log_weight_inhabited =
+        (z32, z32,
+         (in_range_0 𝟘 (256 // 1) fl_0 fl_256
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+          in_range_0 𝟘 (4 // 1) fl_0 fl_4
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)));
+    cryo_fsc_term_ok = cryo_fsc_term_proof;
+    cryo_fsc_term_inhabited =
+        (z32, one32,
+         (in_range_0 (neg (64 // 1)) (64 // 1) (fl_neg (64 // 1) fl_64) fl_64
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt),
+          in_range_1 (1 // 64) (64 // 1) fl_1_64 fl_64
+              (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)));
+    cryo_wiener_filter16_ok = cryo_wiener_filter16_proof;
+    cryo_wiener_filter16_inhabited = (z32x16, one32, (all_ctf_0, inv_snr_1))
+}

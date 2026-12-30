@@ -1,0 +1,421 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/flash_attn`
+-- (Online-Softmax FlashAttention-2, Dao 2023).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul, f32_neg, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_mul_unit, f32_sub_bound,
+    fl_0, fl_1, fl_64, fl_128, fl_256, fl_512, fl_1024, fl_4096, fl_div64, fl_in_range, fl_int,
+    in_range32, sym_mul_sym
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, div_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use FlashAttnSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, dyadic bounds, and exactness helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_1_64 : fl binary32 (1 // 64) ≡ 1 // 64
+fl_1_64 = fl_div64 1 omega (1 // 64) (ring (reify atom) unfold alike in tt)
+
+fl_2048 : fl binary32 (2048 // 1) ≡ 2048 // 1
+fl_2048 = fl_int 2048 omega (2048 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_5120 : fl binary32 (5120 // 1) ≡ 5120 // 1
+fl_5120 = fl_int 5120 omega (5120 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_32768 : fl binary32 (32768 // 1) ≡ 32768 // 1
+fl_32768 = fl_int 32768 omega (32768 // 1) (ring (reify atom) unfold alike in tt)
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1024 : HasVal (f32_of_nat 1024) (1024 // 1)
+unfolding val
+lit_1024 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_neg_1024 : HasVal (f32_neg (f32_of_nat 1024)) (neg (1024 // 1))
+lit_neg_1024 =
+    let (nf, nv) = neg_val (f32_of_nat 1024) lit_1024.0 in
+    (nf, nv ∙ ap neg lit_1024.1)
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+abbrev one32 : Float
+one32 = f32_of_nat 1
+
+in_range_0 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+in_range_0 lo hi flo fhi hlo hhi =
+    fl_in_range z32 𝟘 lo hi lit_0.0 (lit_0.1 ∙ sym fl_0) flo fhi hlo hhi
+
+in_range_1 : (lo hi : ℚ) → fl binary32 lo ≡ lo → fl binary32 hi ≡ hi → lo ≤ 𝟙 → 𝟙 ≤ hi → F32InRange lo hi one32
+in_range_1 lo hi flo fhi hlo hhi =
+    fl_in_range one32 𝟙 lo hi lit_1.0 (lit_1.1 ∙ sym fl_1) flo fhi hlo hhi
+
+unit_0 : specs.UnitF32 z32
+unit_0 = in_range_0 𝟘 𝟙 fl_0 fl_1
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+valid_score_0 : specs.ValidScore z32
+valid_score_0 = in_range_0 (neg (1024 // 1)) (64 // 1) (fl_neg (1024 // 1) fl_1024) fl_64
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+valid_pos_0 : specs.ValidPos z32
+valid_pos_0 = in_range_0 𝟘 (4096 // 1) fl_0 fl_4096
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+f32_sym_mul_unit : (x u : Float) (A : ℚ)
+    → F32InRange (neg A) A x → specs.UnitF32 u
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul x u)
+f32_sym_mul_unit x u A (xf, hx0, hx1, _) (uf, hu0, hu1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val x) (val u) A 𝟙 hA0
+        (lin tt (reify atom) unfold follows in tt)
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hu0 (reify atom) unfold follows in tt) hu1 in
+    f32_mul_bound x u (neg A) A xf uf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_unit_mul_sym : (u x : Float) (A : ℚ)
+    → specs.UnitF32 u → F32InRange (neg A) A x
+    → fl binary32 A ≡ A → 𝟘 ≤ A → A ≤ nat 65536
+    → F32InRange (neg A) A (f32_mul u x)
+f32_unit_mul_sym u x A (uf, hu0, hu1, _) (xf, hx0, hx1, _) fA hA0 hA_big =
+    let (p0, p1) = sym_mul_sym (val u) (val x) 𝟙 A
+        (lin tt (reify atom) unfold follows in tt) hA0
+        (lin hu0 (reify atom) unfold follows in tt) hu1
+        (lin hx0 (reify atom) unfold follows in tt) hx1 in
+    f32_mul_bound u x (neg A) A uf xf (fl_neg A fA) fA
+        (lin hA_big (reify atom) unfold follows in tt) hA_big
+        (lin p0 (reify atom) unfold follows in tt)
+        (lin p1 (reify atom) unfold follows in tt)
+
+f32_mul_val_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_val_zero x y xf yf h0 =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_div_val_zero : (x y : Float) → IsFinite x → IsFinite y → 𝟘 < val y → val x ≡ 𝟘 → val (f32_div x y) ≡ 𝟘
+f32_div_val_zero x y xf yf hy_pos hx0 =
+    let hy_nz : ¬ (val y ≡ 𝟘) = λ heq. lin (hy_pos & heq) (reify atom) unfold follows in tt in
+    let h0 : val x / val y ≡ 𝟘 =
+        ap (λ q. q * inv (val y)) hx0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = div_val binary32 x y xf yf hy_nz
+        (in_range32 (val x / val y)
+            (lin h0 (reify atom) unfold follows in tt)
+            (lin h0 (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) h0 ∙ fl_0
+
+f32_add_val_right_zero : (x y : Float) → IsFinite x → IsFinite y
+    → (𝟘 - nat 65536) ≤ val x → val x ≤ nat 65536
+    → fl binary32 (val x) ≡ val x → val y ≡ 𝟘
+    → val (f32_add x y) ≡ val x
+f32_add_val_right_zero x y xf yf hx0 hx1 xfl hy0 =
+    let hsum : val x + val y ≡ val x =
+        ap (λ q. val x + q) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = add_val binary32 x y xf yf
+        (in_range32 (val x + val y)
+            (lin (hsum & hx0) (reify atom) unfold follows in tt)
+            (lin (hsum & hx1) (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) hsum ∙ xfl
+
+-- ---- 1. `fa_causal_score`
+
+pub fa_causal_score_proof : needs.fa_causal_score-goal
+unfolding model.fa_causal_score
+fa_causal_score_proof score q_pos k_pos (hs, hq, hk) = go (f32_lt q_pos k_pos) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt q_pos k_pos
+        → let res = cond b (f32_neg (f32_of_nat 1024)) score in
+          specs.ValidScore res
+          × ((val q_pos < val k_pos) → (val res ≡ neg (1024 // 1)))
+          × ((val k_pos ≤ val q_pos) → (val res ≡ val score))
+    go true hc =
+        let hlt : val q_pos < val k_pos = (lt_iff q_pos k_pos hq.0 hk.0).0 (subst T hc tt) in
+        let hmask : specs.ValidScore (f32_neg (f32_of_nat 1024)) =
+            fl_in_range (f32_neg (f32_of_nat 1024)) (neg (1024 // 1)) (neg (1024 // 1)) (64 // 1)
+                lit_neg_1024.0 (lit_neg_1024.1 ∙ sym (fl_neg (1024 // 1) fl_1024))
+                (fl_neg (1024 // 1) fl_1024) fl_64
+                (lin tt (reify atom) unfold follows in tt)
+                (lin tt (reify atom) unfold follows in tt) in
+        (hmask,
+         λ _. lit_neg_1024.1,
+         λ hle. absurd (lin (hlt & hle) (reify atom) unfold follows in tt))
+    go false hc =
+        let h_not_lt : ¬ (val q_pos < val k_pos) =
+            λ h. subst T (sym hc) ((lt_iff q_pos k_pos hq.0 hk.0).1 h) in
+        (hs,
+         λ hlt. absurd (h_not_lt hlt),
+         λ _. refl)
+
+-- ---- 2. `fa_online_max`
+
+pub fa_online_max_proof : needs.fa_online_max-goal
+unfolding model.fa_online_max
+fa_online_max_proof m_old m_blk (ho, hb) = go (f32_lt m_old m_blk) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt m_old m_blk
+        → let res = cond b m_blk m_old in
+          specs.ValidScore res × (val m_old ≤ val res) × (val m_blk ≤ val res)
+    go true hc =
+        let hlt : val m_old < val m_blk = (lt_iff m_old m_blk ho.0 hb.0).0 (subst T hc tt) in
+        (hb,
+         lin hlt (reify atom) unfold follows in tt,
+         lin tt (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val m_old < val m_blk) =
+            λ h. subst T (sym hc) ((lt_iff m_old m_blk ho.0 hb.0).1 h) in
+        (ho,
+         lin tt (reify atom) unfold follows in tt,
+         stable _ _ h_not_lt)
+
+-- ---- 3. `fa_rescale_shift`
+
+pub fa_rescale_shift_proof : needs.fa_rescale_shift-goal
+unfolding model.fa_rescale_shift
+fa_rescale_shift_proof m_old m_new (ho, hn) = go (f32_lt m_new m_old) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt m_new m_old
+        → let res = cond b z32 (f32_sub m_old m_new) in
+          specs.InRange (neg (2048 // 1)) 𝟘 res × ((val m_old ≡ val m_new) → (val res ≡ 𝟘))
+    go true hc =
+        (in_range_0 (neg (2048 // 1)) 𝟘 (fl_neg (2048 // 1) fl_2048) fl_0
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt),
+         λ _. lit_0.1)
+    go false hc =
+        let h_not_lt : ¬ (val m_new < val m_old) =
+            λ h. subst T (sym hc) ((lt_iff m_new m_old hn.0 ho.0).1 h) in
+        let hle : val m_old ≤ val m_new = stable _ _ h_not_lt in
+        let hres : specs.InRange (neg (2048 // 1)) 𝟘 (f32_sub m_old m_new) =
+            f32_sub_bound m_old m_new (neg (2048 // 1)) 𝟘 ho.0 hn.0
+                (fl_neg (2048 // 1) fl_2048) fl_0
+                (lin tt (reify atom) unfold follows in tt)
+                (lin tt (reify atom) unfold follows in tt)
+                (lin (ho.1 & hn.2) (reify atom) unfold follows in tt)
+                (lin hle (reify atom) unfold follows in tt) in
+        let heq0 : (val m_old ≡ val m_new) → val (f32_sub m_old m_new) ≡ 𝟘 = λ heq.
+            let hdiff : val m_old - val m_new ≡ 𝟘 =
+                ap (λ q. q - val m_new) heq ∙ ring (reify atom) unfold alike in tt in
+            let (_, rv) = sub_val binary32 m_old m_new ho.0 hn.0
+                (in_range32 (val m_old - val m_new)
+                    (lin hdiff (reify atom) unfold follows in tt)
+                    (lin hdiff (reify atom) unfold follows in tt)) in
+            rv ∙ ap (fl binary32) hdiff ∙ fl_0 in
+        (hres, heq0)
+
+-- ---- 4. `fa_online_denom`
+
+pub fa_online_denom_proof : needs.fa_online_denom-goal
+unfolding model.fa_online_denom
+fa_online_denom_proof l_old alpha l_blk (hl_old, halpha, hl_blk) =
+    let p = f32_mul l_old alpha in
+    let hp : F32InRange 𝟘 (4096 // 1) p =
+        f32_mul_unit l_old alpha (4096 // 1) hl_old halpha fl_4096
+            (lin tt (reify atom) unfold follows in tt) in
+    f32_add_bound p l_blk (1 // 64) (5120 // 1) hp.0 hl_blk.0 fl_1_64 fl_5120
+        (lin tt (reify atom) unfold follows in tt)
+        (lin tt (reify atom) unfold follows in tt)
+        (lin (hp.1 & hl_blk.1) (reify atom) unfold follows in tt)
+        (lin (hp.2 & hl_blk.2) (reify atom) unfold follows in tt)
+
+-- ---- 5. `fa_online_acc`
+
+pub fa_online_acc_proof : needs.fa_online_acc-goal
+unfolding model.fa_online_acc
+fa_online_acc_proof o_old alpha pv_blk (ho, halpha, hpv) =
+    let p = f32_mul o_old alpha in
+    let hp : F32InRange (neg (256 // 1)) (256 // 1) p =
+        f32_sym_mul_unit o_old alpha (256 // 1) ho halpha fl_256
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.InRange (neg (512 // 1)) (512 // 1) (f32_add p pv_blk) =
+        f32_add_bound p pv_blk (neg (512 // 1)) (512 // 1) hp.0 hpv.0
+            (fl_neg (512 // 1) fl_512) fl_512
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt)
+            (lin (hp.1 & hpv.1) (reify atom) unfold follows in tt)
+            (lin (hp.2 & hpv.2) (reify atom) unfold follows in tt) in
+    let hid : (val alpha ≡ 𝟙) → (val pv_blk ≡ 𝟘) → val (f32_add p pv_blk) ≡ val o_old =
+        λ ha1 hpv0.
+        let hprod : val o_old * val alpha ≡ val o_old =
+            ap (λ q. val o_old * q) ha1 ∙ ring (reify atom) unfold alike in tt in
+        let (_, pv) = mul_val binary32 o_old alpha ho.0 halpha.0
+            (in_range32 (val o_old * val alpha)
+                (lin (hprod & ho.1) (reify atom) unfold follows in tt)
+                (lin (hprod & ho.2) (reify atom) unfold follows in tt)) in
+        let hp_eq : val p ≡ val o_old = pv ∙ ap (fl binary32) hprod ∙ ho.3 in
+        let hadd_eq : val (f32_add p pv_blk) ≡ val p =
+            f32_add_val_right_zero p pv_blk hp.0 hpv.0
+                (lin hp.1 (reify atom) unfold follows in tt)
+                (lin hp.2 (reify atom) unfold follows in tt)
+                hp.3 hpv0 in
+        hadd_eq ∙ hp_eq in
+    (hres, hid)
+
+-- ---- 6. `fa_final_norm`
+
+pub fa_final_norm_proof : needs.fa_final_norm-goal
+unfolding model.fa_final_norm
+fa_final_norm_proof o_acc l_acc (ho, hl) =
+    let hl_pos : 𝟘 < val l_acc = lin hl.1 (reify atom) unfold follows in tt in
+    let hres : specs.InRange (neg (32768 // 1)) (32768 // 1) (f32_div o_acc l_acc) =
+        f32_div_bound o_acc l_acc (neg (32768 // 1)) (32768 // 1) ho.0 hl.0 hl_pos
+            (fl_neg (32768 // 1) fl_32768) fl_32768
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt)
+            (lin (ho.1 & hl.1) (reify atom) unfold follows in tt)
+            (lin (ho.2 & hl.1) (reify atom) unfold follows in tt) in
+    let hzero : (val o_acc ≡ 𝟘) → val (f32_div o_acc l_acc) ≡ 𝟘 =
+        f32_div_val_zero o_acc l_acc ho.0 hl.0 hl_pos in
+    (hres, hzero)
+
+-- ---- 7. `fa_bwd_ds`
+
+pub fa_bwd_ds_proof : needs.fa_bwd_ds-goal
+unfolding model.fa_bwd_ds
+fa_bwd_ds_proof p dp d_i scale (hp, hdp, hdi, hscale) =
+    let diff = f32_sub dp d_i in
+    let hdiff : F32InRange (neg (128 // 1)) (128 // 1) diff =
+        f32_sub_bound dp d_i (neg (128 // 1)) (128 // 1) hdp.0 hdi.0
+            (fl_neg (128 // 1) fl_128) fl_128
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt)
+            (lin (hdp.1 & hdi.2) (reify atom) unfold follows in tt)
+            (lin (hdp.2 & hdi.1) (reify atom) unfold follows in tt) in
+    let t1 = f32_mul p diff in
+    let ht1 : F32InRange (neg (128 // 1)) (128 // 1) t1 =
+        f32_unit_mul_sym p diff (128 // 1) hp hdiff fl_128
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.InRange (neg (128 // 1)) (128 // 1) (f32_mul t1 scale) =
+        f32_sym_mul_unit t1 scale (128 // 1) ht1 hscale fl_128
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt) in
+    let hzero : (val p ≡ 𝟘) → val (f32_mul t1 scale) ≡ 𝟘 = λ hp0.
+        let ht1_0 : val t1 ≡ 𝟘 =
+            f32_mul_val_zero p diff hp.0 hdiff.0
+                (ap (λ r. r * val diff) hp0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_mul_val_zero t1 scale ht1.0 hscale.0
+            (ap (λ r. r * val scale) ht1_0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 8. `fa_online_max16`
+
+pub fa_online_max16_proof : needs.fa_online_max16-goal
+unfolding model.fa_online_max16 model.fa_online_max
+fa_online_max16_proof m_old m_blk
+    ((a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15),
+     (b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15)) =
+    let l0 = fa_online_max_proof m_old.l0 m_blk.l0 (a0, b0) in
+    let l1 = fa_online_max_proof m_old.l1 m_blk.l1 (a1, b1) in
+    let l2 = fa_online_max_proof m_old.l2 m_blk.l2 (a2, b2) in
+    let l3 = fa_online_max_proof m_old.l3 m_blk.l3 (a3, b3) in
+    let l4 = fa_online_max_proof m_old.l4 m_blk.l4 (a4, b4) in
+    let l5 = fa_online_max_proof m_old.l5 m_blk.l5 (a5, b5) in
+    let l6 = fa_online_max_proof m_old.l6 m_blk.l6 (a6, b6) in
+    let l7 = fa_online_max_proof m_old.l7 m_blk.l7 (a7, b7) in
+    let l8 = fa_online_max_proof m_old.l8 m_blk.l8 (a8, b8) in
+    let l9 = fa_online_max_proof m_old.l9 m_blk.l9 (a9, b9) in
+    let l10 = fa_online_max_proof m_old.l10 m_blk.l10 (a10, b10) in
+    let l11 = fa_online_max_proof m_old.l11 m_blk.l11 (a11, b11) in
+    let l12 = fa_online_max_proof m_old.l12 m_blk.l12 (a12, b12) in
+    let l13 = fa_online_max_proof m_old.l13 m_blk.l13 (a13, b13) in
+    let l14 = fa_online_max_proof m_old.l14 m_blk.l14 (a14, b14) in
+    let l15 = fa_online_max_proof m_old.l15 m_blk.l15 (a15, b15) in
+    ((l0.0, l1.0, l2.0, l3.0, l4.0, l5.0, l6.0, l7.0,
+      l8.0, l9.0, l10.0, l11.0, l12.0, l13.0, l14.0, l15.0),
+     (refl, l0.1, l0.2, refl, l1.1, l1.2, refl, l2.1, l2.2, refl, l3.1, l3.2,
+      refl, l4.1, l4.2, refl, l5.1, l5.2, refl, l6.1, l6.2, refl, l7.1, l7.2,
+      refl, l8.1, l8.2, refl, l9.1, l9.2, refl, l10.1, l10.2, refl, l11.1, l11.2,
+      refl, l12.1, l12.2, refl, l13.1, l13.2, refl, l14.1, l14.2, refl, l15.1, l15.2))
+
+-- ---- Mechanical non-vacuity witnesses
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+all_valid_score_0 : specs.AllValidScore16 z32x16
+all_valid_score_0 =
+    (valid_score_0, valid_score_0, valid_score_0, valid_score_0,
+     valid_score_0, valid_score_0, valid_score_0, valid_score_0,
+     valid_score_0, valid_score_0, valid_score_0, valid_score_0,
+     valid_score_0, valid_score_0, valid_score_0, valid_score_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    fa_causal_score_ok = fa_causal_score_proof;
+    fa_causal_score_inhabited = (z32, z32, z32, (valid_score_0, valid_pos_0, valid_pos_0));
+    fa_online_max_ok = fa_online_max_proof;
+    fa_online_max_inhabited = (z32, z32, (valid_score_0, valid_score_0));
+    fa_rescale_shift_ok = fa_rescale_shift_proof;
+    fa_rescale_shift_inhabited = (z32, z32, (valid_score_0, valid_score_0));
+    fa_online_denom_ok = fa_online_denom_proof;
+    fa_online_denom_inhabited =
+        (z32, z32, one32,
+         (valid_pos_0, unit_0,
+          in_range_1 (1 // 64) (1024 // 1) fl_1_64 fl_1024
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt)));
+    fa_online_acc_ok = fa_online_acc_proof;
+    fa_online_acc_inhabited =
+        (z32, z32, z32,
+         (in_range_0 (neg (256 // 1)) (256 // 1) (fl_neg (256 // 1) fl_256) fl_256
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt),
+          unit_0,
+          in_range_0 (neg (256 // 1)) (256 // 1) (fl_neg (256 // 1) fl_256) fl_256
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt)));
+    fa_final_norm_ok = fa_final_norm_proof;
+    fa_final_norm_inhabited =
+        (z32, one32,
+         (in_range_0 (neg (512 // 1)) (512 // 1) (fl_neg (512 // 1) fl_512) fl_512
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt),
+          in_range_1 (1 // 64) (5120 // 1) fl_1_64 fl_5120
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt)));
+    fa_bwd_ds_ok = fa_bwd_ds_proof;
+    fa_bwd_ds_inhabited =
+        (z32, z32, z32, z32,
+         (unit_0,
+          in_range_0 (neg (64 // 1)) (64 // 1) (fl_neg (64 // 1) fl_64) fl_64
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt),
+          in_range_0 (neg (64 // 1)) (64 // 1) (fl_neg (64 // 1) fl_64) fl_64
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt),
+          unit_0));
+    fa_online_max16_ok = fa_online_max16_proof;
+    fa_online_max16_inhabited = (z32x16, z32x16, (all_valid_score_0, all_valid_score_0))
+}

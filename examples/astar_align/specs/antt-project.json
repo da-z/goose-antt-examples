@@ -1,0 +1,11 @@
+{
+  "name": "AstarSpec",
+  "src": ".",
+  "native-extensions": ["nat"],
+  "mounts": {
+    "std": "../../../upstream/rattle/antt/lib",
+    "native": "../../../upstream/rattle/antt/lib/native",
+    "RattleIntegers": "../../../upstream/rattle/rattle/logic/semantics/integers",
+    "GooseLogic": "../../../goose_logic"
+  }
+}

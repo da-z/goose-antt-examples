@@ -1,0 +1,403 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/goose_torch`
+-- (Deep Learning Primitives: activations, softmax/CE, RMSNorm, causal mask, AdamW, SIMD ReLU).
+
+from GooseLogic.Floats use
+    Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul,
+    f32_neg, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_div_bound, f32_mul_bound, f32_sub_bound,
+    fl_0, fl_1, fl_64, fl_128, fl_256, fl_1024, fl_half,
+    fl_neg_eq, in_range32, nonneg_mul_bound, step32_145, sym_mul_sym
+from Prim.Native.Nat use ◌^◌
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, mul_val, sub_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Rounding use fl_error_in_binade, fl_mono, fl_of_steps, reach
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, fl, step, val
+from reals.Rational.Rat use abs, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable, ℚ_algebra, ≤_dec
+from reals.Solver.Order use abs_of_nonneg, abs_of_nonpos
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use GooseTorchSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals & local dyadic / rounding helpers
+
+lit_0 : HasVal (f32_of_nat 0) 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal (f32_of_nat 1) 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_half : HasVal (f32_div (f32_of_nat 1) (f32_of_nat 2)) (1 // 2)
+unfolding val
+lit_half = (tt, ring (reify atom) unfold alike in tt)
+
+lit_109_64 : HasVal (f32_div (f32_of_nat 109) (f32_of_nat 64)) (109 // 64)
+unfolding val
+lit_109_64 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_neg1024 : HasVal (f32_neg (f32_of_nat 1024)) (𝟘 - (1024 // 1))
+unfolding val
+lit_neg1024 = (tt, ring (reify atom) unfold alike in tt)
+
+fl_div4096 : fl binary32 (1 // 4096) ≡ 1 // 4096
+fl_div4096 =
+    let s : step binary32 137 ≡ 1 // 4096 =
+        //_same (2 ^ 137) (2 ^ 149) 1 4096 (pow_pos 149) omega (omega only) in
+    let e1 : nat 1 * step binary32 137 ≡ nat 1 * (1 // 4096) = ap (λ r. nat 1 * r) s in
+    let e2 : nat 1 * (1 // 4096) ≡ 1 // 4096 = ring (reify atom) unfold alike in tt in
+    subst (λ r. fl binary32 r ≡ r) (e1 ∙ e2) (fl_of_steps binary32 1 137 omega)
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi (f32_of_nat 0)
+zero_in lo hi hlo hhi =
+    (lit_0.0,
+     lin (lit_0.1 & hlo) (reify atom) unfold follows in tt,
+     lin (lit_0.1 & hhi) (reify atom) unfold follows in tt,
+     rw lit_0.1 fl_0)
+
+f32_mul_eq0 : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_eq0 x y xf yf heq =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin heq (reify atom) unfold follows in tt)
+            (lin heq (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) heq ∙ fl_0
+
+fl_err_32 : (q : ℚ) → (𝟘 - (256 // 1)) ≤ q → q ≤ (256 // 1)
+    → (fl binary32 q ≤ q + (1 // 32)) × (q ≤ fl binary32 q + (1 // 32))
+fl_err_32 q h0 h1 =
+    let hreach : (256 // 1) < reach binary32 145 =
+        lin tt (reify atom) unfold follows in tt in
+    let habs : abs q ≤ (256 // 1) = elim (≤_dec 𝟘 q) [
+        inl hp ↦ lin (abs_of_nonneg ℚ_algebra q hp & h1) (reify atom) unfold follows in tt
+      | inr hn ↦ lin (abs_of_nonpos ℚ_algebra q (lin hn (reify atom) unfold follows in tt) & h0) (reify atom) unfold follows in tt
+    ] in
+    let (u, l) = fl_error_in_binade binary32 145 q
+        (lin (habs & hreach) (reify atom) unfold follows in tt) in
+    (lin (u & step32_145) (reify atom) unfold follows in tt,
+     lin (l & step32_145) (reify atom) unfold follows in tt)
+
+-- ---- 1. `gt_relu`
+
+pub gt_relu_proof : needs.gt_relu-goal
+unfolding model.gt_relu
+gt_relu_proof x (xf, _, hx1, xfl) = go (f32_lt (f32_of_nat 0) x) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt (f32_of_nat 0) x
+        → specs.ValidPosAct (cond b x (f32_of_nat 0))
+          × (val x ≤ val (cond b x (f32_of_nat 0)))
+    go true hc =
+        let hlt : val (f32_of_nat 0) < val x =
+            (lt_iff (f32_of_nat 0) x lit_0.0 xf).0 (subst T hc tt) in
+        ((xf, lin (hlt & lit_0.1) (reify atom) unfold follows in tt, hx1, xfl),
+         lin tt (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val (f32_of_nat 0) < val x) =
+            λ h. subst T (sym hc) ((lt_iff (f32_of_nat 0) x lit_0.0 xf).1 h) in
+        (zero_in 𝟘 (64 // 1)
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt),
+         stable _ _ h_not_lt)
+
+-- ---- 2. `gt_relu_bwd`
+
+pub gt_relu_bwd_proof : needs.gt_relu_bwd-goal
+unfolding model.gt_relu_bwd
+gt_relu_bwd_proof x dy ((xf, _, _, _), hdy) = go (f32_lt (f32_of_nat 0) x) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt (f32_of_nat 0) x
+        → specs.ValidAct (cond b dy (f32_of_nat 0))
+          × ((val x ≤ 𝟘) → val (cond b dy (f32_of_nat 0)) ≡ 𝟘)
+    go true hc =
+        let hlt : val (f32_of_nat 0) < val x =
+            (lt_iff (f32_of_nat 0) x lit_0.0 xf).0 (subst T hc tt) in
+        (hdy, λ hx0. let hbot : ⊥ = lin (hlt & lit_0.1 & hx0) (reify atom) unfold follows in tt in elim hbot [ ])
+    go false _ =
+        (zero_in (𝟘 - (64 // 1)) (64 // 1)
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt),
+         λ _. lit_0.1)
+
+f32_abs_128 : (z : Float) → F32InRange (𝟘 - (128 // 1)) (128 // 1) z
+    → let az = cond (f32_lt z (f32_of_nat 0)) (f32_sub (f32_of_nat 0) z) z in
+      F32InRange 𝟘 (128 // 1) az × ((𝟘 - val az) ≤ val z) × (val z ≤ val az)
+f32_abs_128 z (zf, hz0, hz1, zfl) = go (f32_lt z (f32_of_nat 0)) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt z (f32_of_nat 0)
+        → let az = cond b (f32_sub (f32_of_nat 0) z) z in
+          F32InRange 𝟘 (128 // 1) az × ((𝟘 - val az) ≤ val z) × (val z ≤ val az)
+    go true hc =
+        let hlt : val z < val (f32_of_nat 0) =
+            (lt_iff z (f32_of_nat 0) zf lit_0.0).0 (subst T hc tt) in
+        let (nf, nv) = sub_val binary32 (f32_of_nat 0) z lit_0.0 zf
+            (in_range32 (val (f32_of_nat 0) - val z)
+                (lin (lit_0.1 & hlt) (reify atom) unfold follows in tt)
+                (lin (lit_0.1 & hz0) (reify atom) unfold follows in tt)) in
+        let e_exact : val (f32_sub (f32_of_nat 0) z) ≡ 𝟘 - val z =
+            nv ∙ ap (fl binary32) (ap (λ q. q - val z) lit_0.1) ∙ fl_neg_eq (val z) zfl in
+        ((nf,
+          lin (e_exact & hlt & lit_0.1) (reify atom) unfold follows in tt,
+          lin (e_exact & hz0) (reify atom) unfold follows in tt,
+          rw e_exact (fl_neg_eq (val z) zfl)),
+         lin e_exact (reify atom) unfold follows in tt,
+         lin (e_exact & hlt & lit_0.1) (reify atom) unfold follows in tt)
+    go false hc =
+        let h_not_lt : ¬ (val z < val (f32_of_nat 0)) =
+            λ h. subst T (sym hc) ((lt_iff z (f32_of_nat 0) zf lit_0.0).1 h) in
+        let hz_nonneg : 𝟘 ≤ val z =
+            lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        ((zf, hz_nonneg, hz1, zfl),
+         lin hz_nonneg (reify atom) unfold follows in tt,
+         lin tt (reify atom) unfold follows in tt)
+
+-- ---- 3. `gt_gelu_approx`
+
+pub gt_gelu_approx_proof : needs.gt_gelu_approx-goal
+unfolding model.gt_gelu_approx
+gt_gelu_approx_proof x (xf, hx0, hx1, _) =
+    let c = f32_div (f32_of_nat 109) (f32_of_nat 64) in
+    let half = f32_div (f32_of_nat 1) (f32_of_nat 2) in
+    let z = f32_mul c x in
+    let (zm0, zm1) = sym_mul_sym (val c) (val x) (2 // 1) (64 // 1)
+        (lin tt (reify atom) unfold follows in tt)
+        (lin tt (reify atom) unfold follows in tt)
+        (lin lit_109_64.1 (reify atom) unfold follows in tt)
+        (lin lit_109_64.1 (reify atom) unfold follows in tt)
+        hx0 hx1 in
+    let hz : F32InRange (𝟘 - (128 // 1)) (128 // 1) z =
+        f32_mul_bound c x (𝟘 - (128 // 1)) (128 // 1)
+            lit_109_64.0 xf (fl_neg_eq (128 // 1) fl_128) fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin zm0 (reify atom) unfold follows in tt) (lin zm1 (reify atom) unfold follows in tt) in
+    let (zf, hz0, hz1, _) = hz in
+    let az = cond (f32_lt z (f32_of_nat 0)) (f32_sub (f32_of_nat 0) z) z in
+    let ((azf, haz0, haz1, _), hneg_az, hpos_az) = f32_abs_128 z hz in
+    let denom = f32_add (f32_of_nat 1) az in
+    let (denf, denv) = add_val binary32 (f32_of_nat 1) az lit_1.0 azf
+        (in_range32 (val (f32_of_nat 1) + val az)
+            (lin (lit_1.1 & haz0) (reify atom) unfold follows in tt)
+            (lin (lit_1.1 & haz1) (reify atom) unfold follows in tt)) in
+    let (_, hden_lo) = fl_err_32 (val (f32_of_nat 1) + val az)
+        (lin (lit_1.1 & haz0) (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & haz1) (reify atom) unfold follows in tt) in
+    let hden_pos : 𝟘 < val denom =
+        lin (denv & hden_lo & lit_1.1 & haz0) (reify atom) unfold follows in tt in
+    let num = f32_mul half z in
+    let (nm0, nm1) = sym_mul_sym (val half) (val z) (1 // 2) (128 // 1)
+        (lin tt (reify atom) unfold follows in tt)
+        (lin tt (reify atom) unfold follows in tt)
+        (lin lit_half.1 (reify atom) unfold follows in tt)
+        (lin lit_half.1 (reify atom) unfold follows in tt)
+        hz0 hz1 in
+    let (numf, numv) = mul_val binary32 half z lit_half.0 zf
+        (in_range32 (val half * val z)
+            (lin nm0 (reify atom) unfold follows in tt)
+            (lin nm1 (reify atom) unfold follows in tt)) in
+    let (hnum_hi, hnum_lo) = fl_err_32 (val half * val z)
+        (lin nm0 (reify atom) unfold follows in tt)
+        (lin nm1 (reify atom) unfold follows in tt) in
+    let hhalf_z : val half * val z ≡ (1 // 2) * val z =
+        ap (λ q. q * val z) lit_half.1 in
+    let hq : F32InRange (𝟘 - (1 // 2)) (1 // 2) (f32_div num denom) =
+        f32_div_bound num denom (𝟘 - (1 // 2)) (1 // 2) numf denf hden_pos
+            (fl_neg_eq (1 // 2) fl_half) fl_half
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (numv & hnum_lo & hhalf_z & hneg_az & denv & hden_lo & lit_1.1) (reify atom) unfold follows in tt)
+            (lin (numv & hnum_hi & hhalf_z & hpos_az & denv & hden_lo & lit_1.1) (reify atom) unfold follows in tt) in
+    let sig = f32_add half (f32_div num denom) in
+    let (sigf, hsig0, hsig1, _) = f32_add_bound half (f32_div num denom) 𝟘 𝟙
+        lit_half.0 hq.0 fl_0 fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_half.1 & hq.1) (reify atom) unfold follows in tt)
+        (lin (lit_half.1 & hq.2) (reify atom) unfold follows in tt) in
+    let (rm0, rm1) = sym_mul_sym (val x) (val sig) (64 // 1) 𝟙
+        (lin tt (reify atom) unfold follows in tt)
+        (lin tt (reify atom) unfold follows in tt)
+        hx0 hx1
+        (lin hsig0 (reify atom) unfold follows in tt) hsig1 in
+    let hres : specs.ValidAct (f32_mul x sig) =
+        f32_mul_bound x sig (𝟘 - (64 // 1)) (64 // 1) xf sigf
+            (fl_neg_eq (64 // 1) fl_64) fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin rm0 (reify atom) unfold follows in tt) (lin rm1 (reify atom) unfold follows in tt) in
+    let hzero : (val x ≡ 𝟘) → val (f32_mul x sig) ≡ 𝟘 = λ hxe.
+        f32_mul_eq0 x sig xf sigf
+            (ap (λ q. q * val sig) hxe ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 4. `gt_softmax_shift`
+
+pub gt_softmax_shift_proof : needs.gt_softmax_shift-goal
+unfolding model.gt_softmax_shift
+gt_softmax_shift_proof x m ((xf, hx0, hx1, _), (mf, hm0, hm1, _)) =
+    let hres = f32_sub_bound x m (𝟘 - (128 // 1)) (128 // 1) xf mf
+        (fl_neg_eq (128 // 1) fl_128) fl_128
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hx0 & hm1) (reify atom) unfold follows in tt)
+        (lin (hx1 & hm0) (reify atom) unfold follows in tt) in
+    let hle : (val x ≤ val m) → val (f32_sub x m) ≤ 𝟘 = λ hxm.
+        let (_, rv) = sub_val binary32 x m xf mf
+            (in_range32 (val x - val m)
+                (lin (hx0 & hm1) (reify atom) unfold follows in tt)
+                (lin (hx1 & hm0) (reify atom) unfold follows in tt)) in
+        let hmono = fl_mono binary32 (val x - val m) 𝟘
+            (lin hxm (reify atom) unfold follows in tt) in
+        lin (rv & hmono & fl_0) (reify atom) unfold follows in tt in
+    (hres, hle)
+
+-- ---- 5. `gt_cross_entropy`
+
+pub gt_cross_entropy_proof : needs.gt_cross_entropy-goal
+unfolding model.gt_cross_entropy
+gt_cross_entropy_proof lse_shifted target_shifted ((lf, hl0, hl1, _), (tf, ht0, ht1, _)) =
+    let raw = f32_sub lse_shifted target_shifted in
+    let hraw : F32InRange 𝟘 (128 // 1) raw =
+        f32_sub_bound lse_shifted target_shifted 𝟘 (128 // 1) lf tf fl_0 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hl0 & ht1) (reify atom) unfold follows in tt)
+            (lin (hl1 & ht0) (reify atom) unfold follows in tt) in
+    elim (f32_lt raw (f32_of_nat 0))
+        as (λ b. F32InRange 𝟘 (128 // 1) (cond b (f32_of_nat 0) raw)) [
+        true ↦ zero_in 𝟘 (128 // 1)
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt)
+      | false ↦ hraw
+    ]
+
+-- ---- 6. `gt_rmsnorm_denom`
+
+pub gt_rmsnorm_denom_proof : needs.gt_rmsnorm_denom-goal
+unfolding model.gt_rmsnorm_denom
+gt_rmsnorm_denom_proof mean_sq eps ((mf, hm0, hm1, _), (ef, he0, he1, _)) =
+    f32_add_bound mean_sq eps (1 // 4096) (256 // 1) mf ef fl_div4096 fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hm0 & he0) (reify atom) unfold follows in tt)
+        (lin (hm1 & he1) (reify atom) unfold follows in tt)
+
+-- ---- 7. `gt_causal_mask`
+
+pub gt_causal_mask_proof : needs.gt_causal_mask-goal
+unfolding model.gt_causal_mask
+gt_causal_mask_proof q_pos k_pos ((qf, _, _, _), (kf, _, _, _)) = go (f32_lt q_pos k_pos) refl
+  where
+    go : (b : Bool) → b ≡ f32_lt q_pos k_pos
+        → let res = cond b (f32_neg (f32_of_nat 1024)) (f32_of_nat 0) in
+          F32InRange (𝟘 - (1024 // 1)) 𝟘 res
+          × ((val q_pos < val k_pos) → val res ≡ 𝟘 - (1024 // 1))
+          × ((val k_pos ≤ val q_pos) → val res ≡ 𝟘)
+    go true hc =
+        let hlt : val q_pos < val k_pos =
+            (lt_iff q_pos k_pos qf kf).0 (subst T hc tt) in
+        ((lit_neg1024.0,
+          lin lit_neg1024.1 (reify atom) unfold follows in tt,
+          lin lit_neg1024.1 (reify atom) unfold follows in tt,
+          rw lit_neg1024.1 (fl_neg_eq (1024 // 1) fl_1024)),
+         λ _. lit_neg1024.1,
+         λ hle. let hbot : ⊥ = lin (hlt & hle) (reify atom) unfold follows in tt in elim hbot [ ])
+    go false hc =
+        let h_not_lt : ¬ (val q_pos < val k_pos) =
+            λ h. subst T (sym hc) ((lt_iff q_pos k_pos qf kf).1 h) in
+        (zero_in (𝟘 - (1024 // 1)) 𝟘
+            (lin tt (reify atom) unfold follows in tt)
+            (lin tt (reify atom) unfold follows in tt),
+         λ hlt. elim (h_not_lt hlt) [ ],
+         λ _. lit_0.1)
+
+-- ---- 8. `gt_adamw_step`
+
+pub gt_adamw_step_proof : needs.gt_adamw_step-goal
+unfolding model.gt_adamw_step
+gt_adamw_step_proof w m_hat inv_denom lr wd
+    ((wf, hw0, hw1, _), (mf, hm0, hm1, _), (idf, hid0, hid1, _), (lrf, hlr0, hlr1, _), (wdf, hwd0, hwd1, _)) =
+    let (lw0, lw1) = nonneg_mul_bound (val lr) (val wd) (1 // 64) 𝟙 hlr0 hlr1 hwd0 hwd1 in
+    let hlw = f32_mul_bound lr wd 𝟘 𝟙 lrf wdf fl_0 fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        lw0 (lin lw1 (reify atom) unfold follows in tt) in
+    let decay = f32_sub (f32_of_nat 1) (f32_mul lr wd) in
+    let hdec = f32_sub_bound (f32_of_nat 1) (f32_mul lr wd) 𝟘 𝟙 lit_1.0 hlw.0 fl_0 fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & hlw.2) (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & hlw.1) (reify atom) unfold follows in tt) in
+    let (wd0, wd1) = sym_mul_sym (val w) (val decay) (64 // 1) 𝟙
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        hw0 hw1 (lin hdec.1 (reify atom) unfold follows in tt) hdec.2 in
+    let hwdec = f32_mul_bound w decay (𝟘 - (64 // 1)) (64 // 1) wf hdec.0
+        (fl_neg_eq (64 // 1) fl_64) fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin wd0 (reify atom) unfold follows in tt) (lin wd1 (reify atom) unfold follows in tt) in
+    let (lm0, lm1) = sym_mul_sym (val lr) (val m_hat) (1 // 64) (64 // 1)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin hlr0 (reify atom) unfold follows in tt) hlr1 hm0 hm1 in
+    let hlrm = f32_mul_bound lr m_hat (𝟘 - 𝟙) 𝟙 lrf mf
+        (fl_neg_eq 𝟙 fl_1) fl_1
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin lm0 (reify atom) unfold follows in tt) (lin lm1 (reify atom) unfold follows in tt) in
+    let (st0, st1) = sym_mul_sym (val (f32_mul lr m_hat)) (val inv_denom) 𝟙 (64 // 1)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        hlrm.1 hlrm.2 (lin hid0 (reify atom) unfold follows in tt) hid1 in
+    let hstep = f32_mul_bound (f32_mul lr m_hat) inv_denom (𝟘 - (64 // 1)) (64 // 1) hlrm.0 idf
+        (fl_neg_eq (64 // 1) fl_64) fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin st0 (reify atom) unfold follows in tt) (lin st1 (reify atom) unfold follows in tt) in
+    f32_sub_bound (f32_mul w decay) (f32_mul (f32_mul lr m_hat) inv_denom)
+        (𝟘 - (128 // 1)) (128 // 1) hwdec.0 hstep.0
+        (fl_neg_eq (128 // 1) fl_128) fl_128
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hwdec.1 & hstep.2) (reify atom) unfold follows in tt)
+        (lin (hwdec.2 & hstep.1) (reify atom) unfold follows in tt)
+
+-- ---- 9. `gt_relu16` (16-lane SIMD reusing `gt_relu_proof`)
+
+relu_lane : (v : Float) → specs.ValidAct v
+    → specs.ValidPosAct (model.gt_relu v)
+      × (model.gt_relu v ≡ model.gt_relu v)
+      × (val v ≤ val (model.gt_relu v))
+relu_lane v hv =
+    let (hp, hle) = gt_relu_proof v hv in
+    (hp, refl, hle)
+
+pub gt_relu16_proof : needs.gt_relu16-goal
+unfolding model.gt_relu16
+gt_relu16_proof x hx =
+    let (p0, e0, l0) = relu_lane x.l0 hx.0 in
+    let (p1, e1, l1) = relu_lane x.l1 hx.1 in
+    let (p2, e2, l2) = relu_lane x.l2 hx.2 in
+    let (p3, e3, l3) = relu_lane x.l3 hx.3 in
+    let (p4, e4, l4) = relu_lane x.l4 hx.4 in
+    let (p5, e5, l5) = relu_lane x.l5 hx.5 in
+    let (p6, e6, l6) = relu_lane x.l6 hx.6 in
+    let (p7, e7, l7) = relu_lane x.l7 hx.7 in
+    let (p8, e8, l8) = relu_lane x.l8 hx.8 in
+    let (p9, e9, l9) = relu_lane x.l9 hx.9 in
+    let (p10, e10, l10) = relu_lane x.l10 hx.10 in
+    let (p11, e11, l11) = relu_lane x.l11 hx.11 in
+    let (p12, e12, l12) = relu_lane x.l12 hx.12 in
+    let (p13, e13, l13) = relu_lane x.l13 hx.13 in
+    let (p14, e14, l14) = relu_lane x.l14 hx.14 in
+    let (p15, e15, l15) = relu_lane x.l15 hx.15 in
+    ((p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15),
+     (e0, l0, e1, l1, e2, l2, e3, l3, e4, l4, e5, l5, e6, l6, e7, l7,
+      e8, l8, e9, l9, e10, l10, e11, l11, e12, l12, e13, l13, e14, l14, e15, l15))
+
+-- ---- Main verification record
+
+pub verified : needs.AllVerified
+verified = record {
+    gt_relu_ok = gt_relu_proof;
+    gt_relu_bwd_ok = gt_relu_bwd_proof;
+    gt_gelu_approx_ok = gt_gelu_approx_proof;
+    gt_softmax_shift_ok = gt_softmax_shift_proof;
+    gt_cross_entropy_ok = gt_cross_entropy_proof;
+    gt_rmsnorm_denom_ok = gt_rmsnorm_denom_proof;
+    gt_causal_mask_ok = gt_causal_mask_proof;
+    gt_adamw_step_ok = gt_adamw_step_proof;
+    gt_relu16_ok = gt_relu16_proof
+}

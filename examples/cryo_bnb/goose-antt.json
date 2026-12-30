@@ -1,0 +1,70 @@
+{
+  "name": "cryo_bnb",
+  "entry": "main.goose",
+  "sources": ["bnb_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "CryoBnbSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from GooseLogic.Proofs use F32InRange",
+    "from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, ◌≤◌, ◌<◌, ◌+◌, ◌*◌, neg",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from CryoBnbSpec use ValidAmp, ValidDistSq, ValidTerm, ValidDist, ValidAmp16, ValidTerm16"
+  ],
+  "contracts": [
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_sq_diff",
+      "requires-antt": "ValidAmp a × ValidAmp b",
+      "ensures-antt": "ValidTerm result × (val a ≡ val b → val result ≡ 𝟘)"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_partial_monotone",
+      "requires-antt": "ValidDistSq acc × ValidTerm term",
+      "ensures-antt": "F32InRange 𝟘 (528 // 1) result × (val acc ≤ val result)"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_partial_prune",
+      "requires-antt": "ValidDistSq partial_d2 × ValidDistSq best_d2",
+      "ensures-antt": "result ≡ true → val best_d2 < val partial_d2"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_tri_lb",
+      "requires-antt": "ValidDist dist_c × ValidDist radius",
+      "ensures-antt": "ValidDist result × (val result ≤ val dist_c)"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_cluster_prune",
+      "requires-antt": "ValidDist dist_c × ValidDist radius × ValidDist best_d",
+      "ensures-antt": "result ≡ true → val best_d + val radius < val dist_c + (1 // 1024)"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_sq_prune_gate",
+      "requires-antt": "F32InRange 𝟘 (2048 // 1) dist_c2 × ValidDist bound_d",
+      "ensures-antt": "result ≡ true → val bound_d * val bound_d < val dist_c2 + (1 // 1024)"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_best_update",
+      "requires-antt": "ValidDistSq cur_best × ValidDistSq cand",
+      "ensures-antt": "ValidDistSq result × (val result ≤ val cur_best) × (val result ≤ val cand)"
+    },
+    {
+      "file": "bnb_core.goose",
+      "func": "bnb_sq_diff16",
+      "requires-antt": "ValidAmp16 a × ValidAmp16 b",
+      "ensures-antt": "ValidTerm16 result"
+    }
+  ]
+}

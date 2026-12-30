@@ -1,0 +1,78 @@
+{
+  "name": "mla_attn",
+  "entry": "main.goose",
+  "sources": ["mla_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "MlaAttnSpec": "specs"
+  },
+  "spec-imports": [
+    "from MlaAttnSpec use ValidLatent, ValidWeight, ValidAcc, ValidAccOut, ValidDot, ValidInvSqrt, ValidLogit, ValidNegLogit, ValidExpOut, ValidProb01, ValidSumP, ValidEps, ValidDenom, ValidRaw, ValidAcc16, ValidProb01_16, ValidLatent16, ValidAccOut16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "mla_absorb_mac",
+    "mla_score_scale",
+    "mla_exp_pade",
+    "mla_online_rescale",
+    "mla_norm_denom",
+    "mla_out_proj",
+    "mla_latent_clamp",
+    "mla_online_rescale16"
+  ],
+  "contracts": [
+    {
+      "file": "mla_core.goose",
+      "func": "mla_absorb_mac",
+      "requires-antt": "ValidAcc acc × ValidLatent a × ValidWeight b",
+      "ensures-antt": "ValidAccOut result × (val b ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_score_scale",
+      "requires-antt": "ValidDot dot × ValidInvSqrt inv_sqrt_d",
+      "ensures-antt": "ValidLogit result × (val dot ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_exp_pade",
+      "requires-antt": "ValidNegLogit x",
+      "ensures-antt": "ValidExpOut result × (val x ≡ 𝟘 → val result ≡ 𝟙)"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_online_rescale",
+      "requires-antt": "ValidAcc acc × ValidProb01 alpha × ValidProb01 p_val × ValidLatent c_val",
+      "ensures-antt": "ValidAccOut result"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_norm_denom",
+      "requires-antt": "ValidSumP sum_p × ValidEps eps",
+      "ensures-antt": "ValidDenom result × (val eps ≤ val result)"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_out_proj",
+      "requires-antt": "ValidAcc acc × ValidLatent o_lat × ValidWeight w_uv",
+      "ensures-antt": "ValidAccOut result × (val o_lat ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_latent_clamp",
+      "requires-antt": "ValidRaw x",
+      "ensures-antt": "ValidLatent result"
+    },
+    {
+      "file": "mla_core.goose",
+      "func": "mla_online_rescale16",
+      "requires-antt": "ValidAcc16 acc × ValidProb01_16 alpha × ValidProb01_16 p_val × ValidLatent16 c_val",
+      "ensures-antt": "ValidAccOut16 result"
+    }
+  ]
+}

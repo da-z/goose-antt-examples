@@ -1,0 +1,44 @@
+-- Exact Division-Free 3D Euclidean Distance Transform specifications (zero axioms).
+
+from GooseLogic.Vectors use I32x16
+from RattleIntegers.Integer use ℤ, pos, ◌≤ℤ◌
+
+abbrev pub InI32Range : ℤ → ℤ → ℤ → Type 0
+InI32Range lo hi x = (lo ≤ℤ x) × (x ≤ℤ hi)
+
+-- Grid coordinate in [0, 255]
+abbrev pub ValidCoord : ℤ → Type 0
+ValidCoord x = InI32Range (pos 0) (pos 255) x
+
+-- Pass-1 linear distance in [0, 256]
+abbrev pub ValidLinDist : ℤ → Type 0
+ValidLinDist x = InI32Range (pos 0) (pos 256) x
+
+-- Squared distance in [0, 65536] (max 3 * 127^2 = 48387, INF = 65536)
+abbrev pub ValidSqDist : ℤ → Type 0
+ValidSqDist x = InI32Range (pos 0) (pos 65536) x
+
+-- Parabola value f_q + q^2 in [0, 131072]
+abbrev pub ValidParabVal : ℤ → Type 0
+ValidParabVal x = InI32Range (pos 0) (pos 131072) x
+
+-- Binary flag in {0, 1}
+abbrev pub ValidFlag : ℤ → Type 0
+ValidFlag x = InI32Range (pos 0) (pos 1) x
+
+-- Raw squared distance input in [0, 131072] for clamping
+abbrev pub ValidRawDist : ℤ → Type 0
+ValidRawDist x = InI32Range (pos 0) (pos 131072) x
+
+abbrev pub All16 : (ℤ → Type 0) → I32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidLinDist16 : I32x16 → Type 0
+ValidLinDist16 v = All16 ValidLinDist v
+
+abbrev pub ValidSqDist16 : I32x16 → Type 0
+ValidSqDist16 v = All16 ValidSqDist v

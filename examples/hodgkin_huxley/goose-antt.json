@@ -1,0 +1,120 @@
+{
+  "name": "hodgkin_huxley",
+  "entry": "main.goose",
+  "sources": [
+    "hh_core.goose"
+  ],
+  "spec-mounts": {
+    "HHSpecs": "specs"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "use-floats": true,
+  "spec-imports": [
+    "use HHSpecs as specs",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use neg, nat, ◌≤◌"
+  ],
+  "contracts": [
+    {
+      "func": "vtrap_patch",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.VtrapPre x y exp_xy",
+      "ensures-antt": "specs.PosFiniteRate result",
+      "level": 0
+    },
+    {
+      "func": "hh_gate_inf",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.SafeRates alpha beta",
+      "ensures-antt": "specs.InUnitF32 result",
+      "level": 0
+    },
+    {
+      "func": "hh_batch_inv3",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.SafePosRate a × specs.SafePosRate b × specs.SafePosRate c",
+      "ensures-antt": "specs.ApproxInv a result.0 × specs.ApproxInv b result.1 × specs.ApproxInv c result.2",
+      "level": 0
+    },
+    {
+      "func": "hh_batch_inv4",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.SafeConductanceTot a × specs.SafeConductanceTot b × specs.SafeConductanceTot c × specs.SafeConductanceTot d",
+      "ensures-antt": "specs.ApproxInvGt a result.0 × specs.ApproxInvGt b result.1 × specs.ApproxInvGt c result.2 × specs.ApproxInvGt d result.3",
+      "level": 0
+    },
+    {
+      "func": "gate_step_fused",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InUnitF32 g × specs.ValidFusedGate decay bias",
+      "ensures-antt": "specs.InUnitF32 result",
+      "level": 0
+    },
+    {
+      "func": "gate_step_rat",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InUnitF32 g × specs.ValidRatGate p_d p_b inv_q",
+      "ensures-antt": "specs.InUnitF32 result",
+      "level": 0
+    },
+    {
+      "func": "gate_step_fused16",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InUnitF32x16 g × specs.ValidFusedGate16 decay bias",
+      "ensures-antt": "specs.InUnitF32x16 result",
+      "level": 0
+    },
+    {
+      "func": "exp_poly3_decay",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.SmallDecayArg x",
+      "ensures-antt": "specs.InUnitF32 result",
+      "level": 0
+    },
+    {
+      "func": "gate_step_scalar",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InUnitF32 g × specs.InUnitF32 g_inf × specs.InUnitF32 decay",
+      "ensures-antt": "specs.InUnitF32 result",
+      "level": 0
+    },
+    {
+      "func": "gate_step16",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InUnitF32x16 g × specs.InUnitF32x16 g_inf × specs.InUnitF32x16 decay",
+      "ensures-antt": "specs.InUnitF32x16 result",
+      "level": 0
+    },
+    {
+      "func": "hh_v_inf",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.SafeConductances g_na_eff g_k_eff g_l",
+      "ensures-antt": "specs.IsF32 result × (neg (nat 78) ≤ val result) × (val result ≤ nat 51)",
+      "level": 0
+    },
+    {
+      "func": "hh_v_inf_ext",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.SafeConductances g_na_eff g_k_eff g_l × specs.SafeCurrent i_ext",
+      "ensures-antt": "specs.InHHVolt result",
+      "level": 0
+    },
+    {
+      "func": "voltage_step_scalar",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InHHVolt v × specs.InHHVolt v_inf × specs.InUnitF32 decay",
+      "ensures-antt": "specs.InHHVolt result",
+      "level": 0
+    },
+    {
+      "func": "voltage_step16",
+      "file": "hh_core.goose",
+      "requires-antt": "specs.InHHVolt16 v × specs.InHHVolt16 v_inf × specs.InUnitF32x16 decay",
+      "ensures-antt": "specs.InHHVolt16 result",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

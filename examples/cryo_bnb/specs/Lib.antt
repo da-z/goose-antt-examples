@@ -1,0 +1,36 @@
+-- Domain specifications for Cryo-EM Branch-and-Bound orientation search.
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, ℚ, 𝟘, ◌//◌
+
+-- Valid Cryo-EM Fourier-Bessel shell amplitude in [-2, 2]
+abbrev pub ValidAmp : Float → Type 0
+ValidAmp x = F32InRange (neg (2 // 1)) (2 // 1) x
+
+-- Valid squared distance / partial distance in [0, 512]
+abbrev pub ValidDistSq : Float → Type 0
+ValidDistSq x = F32InRange 𝟘 (512 // 1) x
+
+-- Valid squared-difference term in [0, 16]
+abbrev pub ValidTerm : Float → Type 0
+ValidTerm x = F32InRange 𝟘 (16 // 1) x
+
+-- Valid Euclidean distance / cluster radius in [0, 32]
+abbrev pub ValidDist : Float → Type 0
+ValidDist x = F32InRange 𝟘 (32 // 1) x
+
+-- 16-lane amplitude and term bounds
+abbrev pub ValidAmp16 : F32x16 → Type 0
+ValidAmp16 v =
+    ValidAmp v.l0 × ValidAmp v.l1 × ValidAmp v.l2 × ValidAmp v.l3
+    × ValidAmp v.l4 × ValidAmp v.l5 × ValidAmp v.l6 × ValidAmp v.l7
+    × ValidAmp v.l8 × ValidAmp v.l9 × ValidAmp v.l10 × ValidAmp v.l11
+    × ValidAmp v.l12 × ValidAmp v.l13 × ValidAmp v.l14 × ValidAmp v.l15
+
+abbrev pub ValidTerm16 : F32x16 → Type 0
+ValidTerm16 v =
+    ValidTerm v.l0 × ValidTerm v.l1 × ValidTerm v.l2 × ValidTerm v.l3
+    × ValidTerm v.l4 × ValidTerm v.l5 × ValidTerm v.l6 × ValidTerm v.l7
+    × ValidTerm v.l8 × ValidTerm v.l9 × ValidTerm v.l10 × ValidTerm v.l11
+    × ValidTerm v.l12 × ValidTerm v.l13 × ValidTerm v.l14 × ValidTerm v.l15

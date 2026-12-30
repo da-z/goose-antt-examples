@@ -1,0 +1,62 @@
+-- Domain specifications for 3D Virieux Staggered-Grid Elastic Seismic FDTD.
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi) × (fl binary32 (val x) ≡ val x)
+
+-- Normalized particle velocity in [-64, 64].
+abbrev pub ValidVel : Float → Type 0
+ValidVel x = InRange (𝟘 - (64 // 1)) (64 // 1) x
+
+-- Normalized stress tensor component in [-1024, 1024].
+abbrev pub ValidStress : Float → Type 0
+ValidStress x = InRange (𝟘 - (1024 // 1)) (1024 // 1) x
+
+-- Velocity finite difference in [-128, 128].
+abbrev pub ValidDiff : Float → Type 0
+ValidDiff x = InRange (𝟘 - (128 // 1)) (128 // 1) x
+
+-- Normalized Lame modulus (lambda, mu, 2*mu) in [0, 64].
+abbrev pub ValidModulus : Float → Type 0
+ValidModulus x = InRange 𝟘 (64 // 1) x
+
+-- Courant ratio dt/dx in [0, 1/8].
+abbrev pub ValidDtDx : Float → Type 0
+ValidDtDx x = InRange 𝟘 (1 // 8) x
+
+-- Mass density rho in [1, 8].
+abbrev pub ValidRho : Float → Type 0
+ValidRho x = InRange 𝟙 (8 // 1) x
+
+-- PML sponge damping factor in [0, 1/2].
+abbrev pub ValidDamp : Float → Type 0
+ValidDamp x = InRange 𝟘 (1 // 2) x
+
+abbrev pub ValidVel16 : F32x16 → Type 0
+ValidVel16 v =
+    ValidVel v.l0 × ValidVel v.l1 × ValidVel v.l2 × ValidVel v.l3
+    × ValidVel v.l4 × ValidVel v.l5 × ValidVel v.l6 × ValidVel v.l7
+    × ValidVel v.l8 × ValidVel v.l9 × ValidVel v.l10 × ValidVel v.l11
+    × ValidVel v.l12 × ValidVel v.l13 × ValidVel v.l14 × ValidVel v.l15
+
+abbrev pub ValidStress16 : F32x16 → Type 0
+ValidStress16 v =
+    ValidStress v.l0 × ValidStress v.l1 × ValidStress v.l2 × ValidStress v.l3
+    × ValidStress v.l4 × ValidStress v.l5 × ValidStress v.l6 × ValidStress v.l7
+    × ValidStress v.l8 × ValidStress v.l9 × ValidStress v.l10 × ValidStress v.l11
+    × ValidStress v.l12 × ValidStress v.l13 × ValidStress v.l14 × ValidStress v.l15
+
+abbrev pub VelOut16 : F32x16 → Type 0
+VelOut16 v =
+    InRange (𝟘 - (256 // 1)) (256 // 1) v.l0 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l1
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l2 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l3
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l4 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l5
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l6 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l7
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l8 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l9
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l10 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l11
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l12 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l13
+    × InRange (𝟘 - (256 // 1)) (256 // 1) v.l14 × InRange (𝟘 - (256 // 1)) (256 // 1) v.l15

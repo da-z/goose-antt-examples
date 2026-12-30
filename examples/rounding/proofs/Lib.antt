@@ -1,0 +1,94 @@
+-- Zero-axiom AnTT proofs for `examples/rounding` against unmodified
+-- `upstream/rattle/rattle/examples/rounding/specs/Lib.antt`.
+
+from Prim.Native.Nat use ◌%◌, ◌<◌
+from GooseLogic.Floats use bits_of_f32
+from native.Bits use bit_and-two-pow-sub-one
+from native.Nat use mod-lt, zero-lt-suc
+from std.Path use refl, subst⁻¹
+use Rattle.rounding.specs as specs
+from Rattle.rounding.specs use IsSmallAngle, Nearest
+from RattleIeee.Float use Float
+use model as model
+use needs as needs
+
+-- Upstream spec witnesses confirm direct compatibility with unmodified Rattle.rounding.specs.
+pub spec_nearest_witness : (o : specs.elementary.Outcome) → (f : Float) → Type 0
+spec_nearest_witness = Nearest
+
+pub spec_small_angle_witness : Float → Type 0
+spec_small_angle_witness = IsSmallAngle
+
+pub listed_proof : needs.listed-goal
+unfolding model.listed
+listed_proof bits = refl
+
+pub mend_proof : needs.mend-goal
+unfolding model.mend model.listed
+mend_proof x near at nearest = refl
+
+pub mend_exp2_proof : needs.mend_exp2-goal
+unfolding model.mend_exp2 model.mend model.listed
+mend_exp2_proof x near = refl
+
+pub mend_ln_proof : needs.mend_ln-goal
+unfolding model.mend_ln model.mend model.listed
+mend_ln_proof x near = refl
+
+pub mend_log10_proof : needs.mend_log10-goal
+unfolding model.mend_log10 model.mend model.listed
+mend_log10_proof x near = refl
+
+pub mend_ln_1p_proof : needs.mend_ln_1p-goal
+unfolding model.mend_ln_1p model.mend model.listed
+mend_ln_1p_proof x near = refl
+
+pub mend_sinh_proof : needs.mend_sinh-goal
+unfolding model.mend_sinh model.mend model.listed
+mend_sinh_proof x near = refl
+
+pub mend_asinh_proof : needs.mend_asinh-goal
+unfolding model.mend_asinh model.mend model.listed
+mend_asinh_proof x near = refl
+
+pub mend_acosh_proof : needs.mend_acosh-goal
+unfolding model.mend_acosh model.mend model.listed
+mend_acosh_proof x near = refl
+
+pub mend_acos_proof : needs.mend_acos-goal
+unfolding model.mend_acos model.mend model.listed
+mend_acos_proof x near = refl
+
+pub mend_atan_proof : needs.mend_atan-goal
+unfolding model.mend_atan model.mend model.listed
+mend_atan_proof x near = refl
+
+pub f32_abs_bits_proof : needs.f32_abs_bits-goal
+unfolding model.f32_abs_bits
+f32_abs_bits_proof x =
+    let b = (bits_of_f32 x) % 4294967296 in
+    let eq = bit_and-two-pow-sub-one 31 b in
+    subst⁻¹ (λ n. n < 2147483648) eq (mod-lt b {m = 2147483648} (zero-lt-suc 2147483647))
+
+pub f32_sign_bit_proof : needs.f32_sign_bit-goal
+unfolding model.f32_sign_bit
+f32_sign_bit_proof x =
+    let hlt = mod-lt (bits_of_f32 x) {m = 4294967296} (zero-lt-suc 4294967295) in
+    omega only hlt
+
+pub verified : needs.AllVerified
+verified = record {
+  listed_ok = listed_proof;
+  mend_ok = mend_proof;
+  mend_exp2_ok = mend_exp2_proof;
+  mend_ln_ok = mend_ln_proof;
+  mend_log10_ok = mend_log10_proof;
+  mend_ln_1p_ok = mend_ln_1p_proof;
+  mend_sinh_ok = mend_sinh_proof;
+  mend_asinh_ok = mend_asinh_proof;
+  mend_acosh_ok = mend_acosh_proof;
+  mend_acos_ok = mend_acos_proof;
+  mend_atan_ok = mend_atan_proof;
+  f32_abs_bits_ok = f32_abs_bits_proof;
+  f32_sign_bit_ok = f32_sign_bit_proof
+}

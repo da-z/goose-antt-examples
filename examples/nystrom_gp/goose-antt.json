@@ -1,0 +1,60 @@
+{
+  "name": "nystrom_gp",
+  "entry": "main.goose",
+  "sources": ["gp_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "NystromGpSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌≤◌",
+    "from std.Path use ◌≡◌",
+    "from NystromGpSpec use ValidCoord, ValidDistAcc, ValidDistOut, ValidRbfArg, ValidKernel, ValidKernel01, ValidGramAcc, ValidGramOut, ValidNoise, ValidSpdDiag, ValidEps, ValidSignedGram, ValidInvDiag, ValidCholOff, ValidPredAcc, ValidWeight, ValidPredOut, ValidRbfArg16, ValidKernel16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "gp_sq_dist_accum",
+      "requires-antt": "ValidDistAcc acc × ValidCoord xi × ValidCoord xj",
+      "ensures-antt": "ValidDistOut result × (val xi ≡ val xj → val result ≡ val acc)"
+    },
+    {
+      "func": "gp_rbf_pade",
+      "requires-antt": "ValidRbfArg z",
+      "ensures-antt": "ValidKernel result × (val z ≡ 𝟘 → val result ≡ 𝟙)"
+    },
+    {
+      "func": "gp_gram_mac",
+      "requires-antt": "ValidGramAcc acc × ValidKernel01 ki × ValidKernel01 kj",
+      "ensures-antt": "ValidGramOut result × (val acc ≤ val result)"
+    },
+    {
+      "func": "gp_ridge_diag",
+      "requires-antt": "ValidGramAcc k_ii × ValidNoise sigma2",
+      "ensures-antt": "ValidSpdDiag result"
+    },
+    {
+      "func": "gp_chol_diag_safe",
+      "requires-antt": "ValidSpdDiag a_ii × ValidGramAcc sum_sq × ValidEps eps",
+      "ensures-antt": "ValidSpdDiag result × (val eps ≤ val result)"
+    },
+    {
+      "func": "gp_chol_offdiag",
+      "requires-antt": "ValidSignedGram a_ij × ValidSignedGram sum_prod × ValidInvDiag inv_diag",
+      "ensures-antt": "ValidCholOff result"
+    },
+    {
+      "func": "gp_pred_mac",
+      "requires-antt": "ValidPredAcc acc × ValidKernel01 k_star × ValidWeight w",
+      "ensures-antt": "ValidPredOut result × (val k_star ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "func": "gp_rbf_pade16",
+      "requires-antt": "ValidRbfArg16 z",
+      "ensures-antt": "ValidKernel16 result"
+    }
+  ]
+}

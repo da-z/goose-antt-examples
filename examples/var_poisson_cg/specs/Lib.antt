@@ -1,0 +1,81 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, 𝟘, ◌//◌
+
+-- Field / residual / search-direction value in [-16, 16]
+abbrev pub ValidField : Float → Type 0
+ValidField x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Raw permeability input in [-16, 16]
+abbrev pub ValidRawCoeff : Float → Type 0
+ValidRawCoeff x = F32InRange (neg (16 // 1)) (16 // 1) x
+
+-- Strictly elliptic permeability coefficient in [0.5, 4]
+abbrev pub ValidCoeff : Float → Type 0
+ValidCoeff x = F32InRange (1 // 2) (4 // 1) x
+
+-- Bounded conservative flux in [-128, 128]
+abbrev pub ValidFlux : Float → Type 0
+ValidFlux x = F32InRange (neg (128 // 1)) (128 // 1) x
+
+-- Non-negative inner product numerator in [0, 8192]
+abbrev pub ValidNonNeg : Float → Type 0
+ValidNonNeg x = F32InRange 𝟘 (8192 // 1) x
+
+-- Strictly positive pole-free denominator in [1/1024, 65536]
+abbrev pub ValidPosDenom : Float → Type 0
+ValidPosDenom x = F32InRange (1 // 1024) (65536 // 1) x
+
+-- Bounded non-negative CG ratio alpha/beta in [0, 8388608]
+abbrev pub ValidRatio : Float → Type 0
+ValidRatio x = F32InRange 𝟘 (8388608 // 1) x
+
+-- Bounded AXPY scalar in [-1024, 1024]
+abbrev pub ValidScalar : Float → Type 0
+ValidScalar x = F32InRange (neg (1024 // 1)) (1024 // 1) x
+
+-- Bounded AXPY / preconditioner output in [-32768, 32768]
+abbrev pub ValidOut : Float → Type 0
+ValidOut x = F32InRange (neg (32768 // 1)) (32768 // 1) x
+
+-- Positive Jacobi inverse diagonal in [0, 4]
+abbrev pub ValidInvDiag : Float → Type 0
+ValidInvDiag x = F32InRange 𝟘 (4 // 1) x
+
+-- Non-negative squared residual in [0, 256]
+abbrev pub ValidSq : Float → Type 0
+ValidSq x = F32InRange 𝟘 (256 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD AXPY
+abbrev pub ValidField16 : F32x16 → Type 0
+ValidField16 v =
+    ValidField (v.l0) × ValidField (v.l1)
+  × ValidField (v.l2) × ValidField (v.l3)
+  × ValidField (v.l4) × ValidField (v.l5)
+  × ValidField (v.l6) × ValidField (v.l7)
+  × ValidField (v.l8) × ValidField (v.l9)
+  × ValidField (v.l10) × ValidField (v.l11)
+  × ValidField (v.l12) × ValidField (v.l13)
+  × ValidField (v.l14) × ValidField (v.l15)
+
+abbrev pub ValidScalar16 : F32x16 → Type 0
+ValidScalar16 v =
+    ValidScalar (v.l0) × ValidScalar (v.l1)
+  × ValidScalar (v.l2) × ValidScalar (v.l3)
+  × ValidScalar (v.l4) × ValidScalar (v.l5)
+  × ValidScalar (v.l6) × ValidScalar (v.l7)
+  × ValidScalar (v.l8) × ValidScalar (v.l9)
+  × ValidScalar (v.l10) × ValidScalar (v.l11)
+  × ValidScalar (v.l12) × ValidScalar (v.l13)
+  × ValidScalar (v.l14) × ValidScalar (v.l15)
+
+abbrev pub ValidOut16 : F32x16 → Type 0
+ValidOut16 v =
+    ValidOut (v.l0) × ValidOut (v.l1)
+  × ValidOut (v.l2) × ValidOut (v.l3)
+  × ValidOut (v.l4) × ValidOut (v.l5)
+  × ValidOut (v.l6) × ValidOut (v.l7)
+  × ValidOut (v.l8) × ValidOut (v.l9)
+  × ValidOut (v.l10) × ValidOut (v.l11)
+  × ValidOut (v.l12) × ValidOut (v.l13)
+  × ValidOut (v.l14) × ValidOut (v.l15)

@@ -1,0 +1,78 @@
+{
+  "name": "vina_dock",
+  "entry": "main.goose",
+  "sources": ["vina_core.goose"],
+  "spec-mounts": {
+    "VinaSpec": "specs"
+  },
+  "spec-imports": [
+    "from VinaSpec use ForceAntisym, ForceFinite, InRange, RepulsionDerivRange, RepulsionRange, TermsRange16, UnitF32, ValidForceCoeff, ValidForceCoord, ValidSurfDist, ValidSurfDist16, VinaEnergyRange",
+    "from GooseLogic.Floats use IsFinite, f32_add, f32_neg",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "vina_repulsion",
+    "vina_repulsion_deriv",
+    "vina_hydrophobic",
+    "vina_hbond",
+    "vina_cutoff_mask",
+    "vina_weighted_energy",
+    "vina_pair_force",
+    "vina_terms_step16"
+  ],
+  "contracts": [
+    {
+      "func": "vina_repulsion",
+      "file": "vina_core.goose",
+      "requires-antt": "ValidSurfDist d",
+      "ensures-antt": "RepulsionRange result × (((0 // 1) ≤ val d) → val result ≡ (0 // 1))"
+    },
+    {
+      "func": "vina_repulsion_deriv",
+      "file": "vina_core.goose",
+      "requires-antt": "ValidSurfDist d",
+      "ensures-antt": "RepulsionDerivRange result × (((0 // 1) ≤ val d) → val result ≡ (0 // 1))"
+    },
+    {
+      "func": "vina_hydrophobic",
+      "file": "vina_core.goose",
+      "requires-antt": "ValidSurfDist d",
+      "ensures-antt": "UnitF32 result × (((3 // 2) ≤ val d) → val result ≡ (0 // 1))"
+    },
+    {
+      "func": "vina_hbond",
+      "file": "vina_core.goose",
+      "requires-antt": "ValidSurfDist d",
+      "ensures-antt": "UnitF32 result × (((0 // 1) ≤ val d) → val result ≡ (0 // 1))"
+    },
+    {
+      "func": "vina_cutoff_mask",
+      "file": "vina_core.goose",
+      "requires-antt": "IsFinite r2 × IsFinite rc2",
+      "ensures-antt": "UnitF32 result × ((val rc2 ≤ val r2) → val result ≡ (0 // 1))"
+    },
+    {
+      "func": "vina_weighted_energy",
+      "file": "vina_core.goose",
+      "requires-antt": "UnitF32 g1 × UnitF32 g2 × RepulsionRange rep × UnitF32 hyd × UnitF32 hb × UnitF32 is_hyd × UnitF32 is_hb",
+      "ensures-antt": "VinaEnergyRange result"
+    },
+    {
+      "func": "vina_pair_force",
+      "file": "vina_core.goose",
+      "requires-antt": "ValidForceCoord dx × ValidForceCoord dy × ValidForceCoord dz × ValidForceCoeff coeff",
+      "ensures-antt": "ForceFinite result × ForceAntisym result (model.vina_pair_force (f32_neg dx) (f32_neg dy) (f32_neg dz) coeff)"
+    },
+    {
+      "func": "vina_terms_step16",
+      "file": "vina_core.goose",
+      "requires-antt": "ValidSurfDist16 d",
+      "ensures-antt": "TermsRange16 result × (result.l0 ≡ f32_add (model.vina_hydrophobic d.l0) (model.vina_hbond d.l0)) × (result.l15 ≡ f32_add (model.vina_hydrophobic d.l15) (model.vina_hbond d.l15))"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

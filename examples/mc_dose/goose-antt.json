@@ -1,0 +1,74 @@
+{
+  "name": "mc_dose",
+  "entry": "main.goose",
+  "sources": [
+    "mc_core.goose"
+  ],
+  "spec-mounts": {
+    "McDoseSpecs": "specs"
+  },
+  "spec-imports": [
+    "use McDoseSpecs as specs",
+    "from GooseLogic.Floats use F32x16, Float, IsFinite",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "mc_woodcock_prob",
+      "file": "mc_core.goose",
+      "requires-antt": "specs.ValidMuPair mu_local mu_max",
+      "ensures-antt": "specs.UnitProb result",
+      "level": 0
+    },
+    {
+      "func": "mc_compton_ratio",
+      "file": "mc_core.goose",
+      "requires-antt": "specs.ReducedEnergy k × specs.CosRange cos_t",
+      "ensures-antt": "specs.UnitProb result",
+      "level": 0
+    },
+    {
+      "func": "mc_compton_energy",
+      "file": "mc_core.goose",
+      "requires-antt": "specs.PhotonEnergy e × specs.UnitProb eps",
+      "ensures-antt": "specs.ScatteredEnergy e result",
+      "level": 0
+    },
+    {
+      "func": "mc_deposit_energy",
+      "file": "mc_core.goose",
+      "requires-antt": "specs.OrderedEnergy e e_prime",
+      "ensures-antt": "specs.ScatteredEnergy e result",
+      "level": 0
+    },
+    {
+      "func": "mc_cos_clamp",
+      "file": "mc_core.goose",
+      "requires-antt": "IsFinite c",
+      "ensures-antt": "specs.CosRange result",
+      "level": 0
+    },
+    {
+      "func": "mc_sin2_from_cos",
+      "file": "mc_core.goose",
+      "requires-antt": "specs.CosRange c",
+      "ensures-antt": "specs.UnitProb result",
+      "level": 0
+    },
+    {
+      "func": "mc_voxel_in_bounds",
+      "file": "mc_core.goose",
+      "requires-antt": "Unit",
+      "ensures-antt": "(result ≡ true) → specs.InVoxelGrid ix iy iz nx ny nz",
+      "level": 0
+    },
+    {
+      "func": "mc_compton_step16",
+      "file": "mc_core.goose",
+      "requires-antt": "specs.PhotonEnergy16 e × specs.ReducedEnergy16 k × specs.CosRange16 cos_t",
+      "ensures-antt": "specs.ScatteredEnergy16 e result.e_prime × specs.ScatteredEnergy16 e result.e_dep × (result.e_prime.l0 ≡ model.mc_compton_energy e.l0 (model.mc_compton_ratio k.l0 cos_t.l0)) × (result.e_dep.l0 ≡ model.mc_deposit_energy e.l0 result.e_prime.l0) × (result.e_prime.l15 ≡ model.mc_compton_energy e.l15 (model.mc_compton_ratio k.l15 cos_t.l15)) × (result.e_dep.l15 ≡ model.mc_deposit_energy e.l15 result.e_prime.l15)",
+      "level": 0
+    }
+  ]
+}

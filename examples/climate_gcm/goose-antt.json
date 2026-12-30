@@ -1,0 +1,60 @@
+{
+  "name": "climate_gcm",
+  "entry": "main.goose",
+  "sources": ["gcm_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "ClimateGcmSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌//◌",
+    "from std.Path use ◌≡◌",
+    "from ClimateGcmSpec use ValidAlphaK2, ValidDenom, ValidInvDenom, ValidMode, ValidState, ValidStep, ValidUpdate, ValidEnergy, ValidMode16, ValidInvDenom16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "gcm_helmholtz_denom",
+      "requires-antt": "ValidAlphaK2 alpha_k2",
+      "ensures-antt": "ValidDenom result"
+    },
+    {
+      "func": "gcm_helmholtz_solve",
+      "requires-antt": "ValidMode rhs_hat × ValidInvDenom inv_denom",
+      "ensures-antt": "ValidMode result × (val inv_denom ≡ (1 // 1) → val result ≡ val rhs_hat)"
+    },
+    {
+      "func": "gcm_coriolis_u",
+      "requires-antt": "ValidState u × ValidState v × ValidStep f_dt",
+      "ensures-antt": "ValidUpdate result × (val f_dt ≡ 𝟘 → val result ≡ val u)"
+    },
+    {
+      "func": "gcm_coriolis_v",
+      "requires-antt": "ValidState v × ValidState u × ValidStep f_dt",
+      "ensures-antt": "ValidUpdate result × (val f_dt ≡ 𝟘 → val result ≡ val v)"
+    },
+    {
+      "func": "gcm_div_rhs",
+      "requires-antt": "ValidState h × ValidState div_u × ValidStep h0_dt",
+      "ensures-antt": "ValidUpdate result × (val div_u ≡ 𝟘 → val result ≡ val h)"
+    },
+    {
+      "func": "gcm_vel_grad",
+      "requires-antt": "ValidState u_star × ValidState grad_h × ValidStep g_dt",
+      "ensures-antt": "ValidUpdate result × (val u_star ≡ 𝟘 → val grad_h ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "gcm_energy_cell",
+      "requires-antt": "ValidState h × ValidState u × ValidState v",
+      "ensures-antt": "ValidEnergy result"
+    },
+    {
+      "func": "gcm_helmholtz_solve16",
+      "requires-antt": "ValidMode16 rhs_hat × ValidInvDenom16 inv_denom",
+      "ensures-antt": "ValidMode16 result"
+    }
+  ]
+}

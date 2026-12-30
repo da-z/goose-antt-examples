@@ -1,0 +1,100 @@
+{
+  "name": "zlib",
+  "entry": "main.goose",
+  "sources": [
+    "tables.goose",
+    "zlib_core.goose"
+  ],
+  "types-mount": "Rattle.format.types",
+  "type-prefixes": {
+    "tables.goose": "tables-"
+  },
+  "spec-mounts": {
+    "Rattle.format.specs": "spec_bridge/format"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "use-floats": false,
+  "spec-imports": [
+    "use Rattle.format.specs.Adler32 as Adler32",
+    "use Rattle.format.specs.Zlib as Zlib",
+    "use Rattle.format.specs.Huffman as Huffman",
+    "from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌",
+    "from native.List use get_or, length",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "is_header",
+      "file": "zlib_core.goose",
+      "requires-antt": "(cmf < 256) × (flg < 256)",
+      "ensures-antt": "result ≡ Zlib.is_header cmf flg",
+      "level": 0
+    },
+    {
+      "func": "stored_size",
+      "file": "zlib_core.goose",
+      "requires-antt": "length bytes < 1000000000000",
+      "ensures-antt": "result ≡ Zlib.stored_size (length bytes)",
+      "level": 0
+    },
+    {
+      "func": "adler32",
+      "file": "zlib_core.goose",
+      "requires-antt": "(i : ℕ) → get_or bytes i 0 < 256",
+      "ensures-antt": "result ≡ Adler32.adler32 bytes",
+      "level": 0
+    },
+    {
+      "func": "adler32_trailer",
+      "file": "zlib_core.goose",
+      "requires-antt": "(i : ℕ) → get_or bytes i 0 < 256",
+      "ensures-antt": "result ≡ Zlib.trailer bytes",
+      "level": 0
+    },
+    {
+      "func": "stored_block_header",
+      "file": "zlib_core.goose",
+      "requires-antt": "block_len < 65536",
+      "ensures-antt": "(length result ≡ 5) × (get_or result 1 0 + get_or result 2 0 * 256 ≡ block_len) × ((get_or result 1 0 + get_or result 2 0 * 256) + (get_or result 3 0 + get_or result 4 0 * 256) ≡ 65535)",
+      "level": 0
+    },
+    {
+      "func": "huffman_count",
+      "file": "zlib_core.goose",
+      "requires-antt": "length lengths ≤ 320",
+      "ensures-antt": "result ≡ Huffman.count lengths target",
+      "level": 0
+    },
+    {
+      "func": "huffman_used",
+      "file": "zlib_core.goose",
+      "requires-antt": "Huffman.Fits lengths",
+      "ensures-antt": "result ≡ Huffman.used lengths",
+      "level": 0
+    },
+    {
+      "func": "huffman_is_complete",
+      "file": "zlib_core.goose",
+      "requires-antt": "Huffman.Fits lengths",
+      "ensures-antt": "result ≡ Huffman.is_complete lengths",
+      "level": 0
+    },
+    {
+      "func": "huffman_is_lone",
+      "file": "zlib_core.goose",
+      "requires-antt": "Huffman.Fits lengths",
+      "ensures-antt": "result ≡ Huffman.is_lone lengths",
+      "level": 0
+    },
+    {
+      "func": "huffman_is_empty",
+      "file": "zlib_core.goose",
+      "requires-antt": "Huffman.Fits lengths",
+      "ensures-antt": "result ≡ Huffman.is_empty lengths",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

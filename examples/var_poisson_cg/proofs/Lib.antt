@@ -1,0 +1,345 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/var_poisson_cg`
+-- (AnTT-Verified Variable-Coefficient 3D Elliptic PCG Solver core kernels).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_lt, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, div_bound_pos, f32_add_bound, f32_div_bound, f32_mul_bound, f32_sub_bound, fl_0,
+    fl_1, fl_4, fl_32, fl_128, fl_256, fl_half, fl_in_range, fl_int, in_range32, sq_bound,
+    sym_mul_sym
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use InRange, add_val, div_val, mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, largest, val
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use VarPoissonCgSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, exact dyadic grid points, and shared helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+fl_1_rat : fl binary32 (1 // 1) ≡ 1 // 1
+fl_1_rat = subst (λ q. fl binary32 q ≡ q) (ring (reify atom) unfold alike in tt) fl_1
+
+fl_16384 : fl binary32 (16384 // 1) ≡ 16384 // 1
+fl_16384 = fl_int 16384 omega (16384 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_32768 : fl binary32 (32768 // 1) ≡ 32768 // 1
+fl_32768 = fl_int 32768 omega (32768 // 1) (ring (reify atom) unfold alike in tt)
+
+fl_8388608 : fl binary32 (8388608 // 1) ≡ 8388608 // 1
+fl_8388608 = fl_int 8388608 omega (8388608 // 1) (ring (reify atom) unfold alike in tt)
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+abbrev one32 : Float
+one32 = f32_of_nat 1
+
+lit_0 : HasVal z32 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal one32 (1 // 1)
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_2 : HasVal (f32_of_nat 2) (2 // 1)
+unfolding val
+lit_2 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_4 : HasVal (f32_of_nat 4) (4 // 1)
+unfolding val
+lit_4 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_in : (c : Float) (v lo hi : ℚ) → HasVal c v → fl binary32 v ≡ v → lo ≤ v → v ≤ hi
+    → F32InRange lo hi c
+lit_in c v lo hi (cf, cv) fv hlo hhi =
+    (cf,
+     lin (cv & hlo) (reify atom) unfold follows in tt,
+     lin (cv & hhi) (reify atom) unfold follows in tt,
+     ap (fl binary32) cv ∙ fv ∙ sym cv)
+
+half_in_range : F32InRange (1 // 2) (1 // 2) (f32_div one32 (f32_of_nat 2))
+half_in_range =
+    f32_div_bound one32 (f32_of_nat 2) (1 // 2) (1 // 2) lit_1.0 lit_2.0
+        (lin lit_2.1 (reify atom) unfold follows in tt) fl_half fl_half
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt)
+
+mul_sym : (x y : Float) (A B C : ℚ) → IsFinite x → IsFinite y
+    → neg A ≤ val x → val x ≤ A → neg B ≤ val y → val y ≤ B
+    → fl binary32 C ≡ C → C ≤ nat 65536 → A * B ≤ C
+    → F32InRange (neg C) C (f32_mul x y)
+mul_sym x y A B C xf yf hx0 hx1 hy0 hy1 fC hC hABC =
+    let (p0, p1) = sym_mul_sym (val x) (val y) A B
+        (lin (hx0 & hx1) (reify atom) unfold follows in tt)
+        (lin (hy0 & hy1) (reify atom) unfold follows in tt)
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hy0 (reify atom) unfold follows in tt) hy1 in
+    f32_mul_bound x y (neg C) C xf yf (fl_neg C fC) fC
+        (lin hC (reify atom) unfold follows in tt) hC
+        (lin (p0 & hABC) (reify atom) unfold follows in tt)
+        (lin (p1 & hABC) (reify atom) unfold follows in tt)
+
+f32_sub_zero : (x y : Float) → IsFinite x → IsFinite y → val x ≡ val y → val (f32_sub x y) ≡ 𝟘
+f32_sub_zero x y xf yf heq =
+    let e : val x - val y ≡ 𝟘 =
+        ap (λ z. z - val y) heq ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf
+        (in_range32 (val x - val y)
+            (lin e (reify atom) unfold follows in tt)
+            (lin e (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) e ∙ fl_0
+
+f32_mul_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_zero x y xf yf heq =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin heq (reify atom) unfold follows in tt)
+            (lin heq (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) heq ∙ fl_0
+
+-- ---- 1. `cg_coeff_clamp`
+
+pub cg_coeff_clamp_proof : needs.cg_coeff_clamp-goal
+unfolding model.cg_coeff_clamp
+cg_coeff_clamp_proof a_val ha =
+    go1 (f32_lt a_val half) refl
+  where
+    half : Float
+    half = f32_div one32 (f32_of_nat 2)
+
+    four : Float
+    four = f32_of_nat 4
+
+    go2 : (1 // 2) ≤ val a_val → (b2 : Bool) → b2 ≡ f32_lt four a_val
+        → specs.ValidCoeff (cond b2 four a_val)
+    go2 hlo true _ =
+        lit_in four (4 // 1) (1 // 2) (4 // 1) lit_4 fl_4
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+    go2 hlo false hc2 =
+        let h_not_lt : ¬ (val four < val a_val) =
+            λ h. subst T (sym hc2) ((lt_iff four a_val lit_4.0 ha.0).1 h) in
+        (ha.0, hlo,
+         lin (stable _ _ h_not_lt & lit_4.1) (reify atom) unfold follows in tt,
+         ha.3)
+
+    go1 : (b1 : Bool) → b1 ≡ f32_lt a_val half
+        → specs.ValidCoeff (cond b1 half (cond (f32_lt four a_val) four a_val))
+    go1 true _ =
+        (half_in_range.0, half_in_range.1,
+         lin half_in_range.2 (reify atom) unfold follows in tt,
+         half_in_range.3)
+    go1 false hc1 =
+        let h_not_lt : ¬ (val a_val < val half) =
+            λ h. subst T (sym hc1) ((lt_iff a_val half ha.0 half_in_range.0).1 h) in
+        let hlo : (1 // 2) ≤ val a_val =
+            lin (stable _ _ h_not_lt & half_in_range.1) (reify atom) unfold follows in tt in
+        go2 hlo (f32_lt four a_val) refl
+
+-- ---- 2. `cg_div_flux`
+
+pub cg_div_flux_proof : needs.cg_div_flux-goal
+unfolding model.cg_div_flux
+cg_div_flux_proof a_face u_nbr u_cur (ha, hn, hc) =
+    let d = f32_sub u_nbr u_cur in
+    let hd : F32InRange (neg (32 // 1)) (32 // 1) d =
+        f32_sub_bound u_nbr u_cur (neg (32 // 1)) (32 // 1) hn.0 hc.0
+            (fl_neg (32 // 1) fl_32) fl_32
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hn.1 & hc.2) (reify atom) unfold follows in tt)
+            (lin (hn.2 & hc.1) (reify atom) unfold follows in tt) in
+    let hres : specs.ValidFlux (f32_mul a_face d) =
+        mul_sym a_face d (4 // 1) (32 // 1) (128 // 1) ha.0 hd.0
+            (lin ha.1 (reify atom) unfold follows in tt) ha.2 hd.1 hd.2 fl_128
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hzero : val u_nbr ≡ val u_cur → val (f32_mul a_face d) ≡ 𝟘 = λ heq.
+        let hd0 = f32_sub_zero u_nbr u_cur hn.0 hc.0 heq in
+        f32_mul_zero a_face d ha.0 hd.0
+            (ap (λ z. val a_face * z) hd0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 3. `cg_alpha_safe` and 4. `cg_beta_safe`
+
+pub cg_alpha_safe_proof : needs.cg_alpha_safe-goal
+unfolding model.cg_alpha_safe
+cg_alpha_safe_proof rz p_ap (hrz, hp) =
+    let hp_pos : 𝟘 < val p_ap = lin hp.1 (reify atom) unfold follows in tt in
+    let hp_nz : ¬ (val p_ap ≡ 𝟘) = λ heq. lin (hp_pos & heq) (reify atom) unfold follows in tt in
+    let (q0, q1) = div_bound_pos (val rz) (val p_ap) 𝟘 (8388608 // 1) hp_pos
+        (lin hrz.1 (reify atom) unfold follows in tt)
+        (lin (hrz.2 & hp.1) (reify atom) unfold follows in tt) in
+    let big : nat 8388608 ≤ largest binary32 =
+        lin tt (reify atom) unfold follows in tt in
+    let hir : InRange binary32 (val rz / val p_ap) =
+        (lin (q0 & big) (reify atom) unfold follows in tt,
+         lin (q1 & big) (reify atom) unfold follows in tt) in
+    let (rf, rv) = div_val binary32 rz p_ap hrz.0 hp.0 hp_nz hir in
+    fl_in_range (f32_div rz p_ap) (val rz / val p_ap) 𝟘 (8388608 // 1)
+        rf rv fl_0 fl_8388608 q0 q1
+
+pub cg_beta_safe_proof : needs.cg_beta_safe-goal
+unfolding model.cg_beta_safe model.cg_alpha_safe
+cg_beta_safe_proof = cg_alpha_safe_proof
+
+-- ---- 5. `cg_axpy`
+
+pub cg_axpy_proof : needs.cg_axpy-goal
+unfolding model.cg_axpy
+cg_axpy_proof y a x (hy, ha, hx) =
+    let p = f32_mul a x in
+    let hp : F32InRange (neg (16384 // 1)) (16384 // 1) p =
+        mul_sym a x (1024 // 1) (16 // 1) (16384 // 1) ha.0 hx.0
+            ha.1 ha.2 hx.1 hx.2 fl_16384
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.ValidOut (f32_add y p) =
+        f32_add_bound y p (neg (32768 // 1)) (32768 // 1) hy.0 hp.0
+            (fl_neg (32768 // 1) fl_32768) fl_32768
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hy.1 & hp.1) (reify atom) unfold follows in tt)
+            (lin (hy.2 & hp.2) (reify atom) unfold follows in tt) in
+    let hid : val a ≡ 𝟘 → val (f32_add y p) ≡ val y = λ ha0.
+        let hp0 = f32_mul_zero a x ha.0 hx.0
+            (ap (λ z. z * val x) ha0 ∙ ring (reify atom) unfold alike in tt) in
+        let e : val y + val p ≡ val y =
+            ap (λ z. val y + z) hp0 ∙ ring (reify atom) unfold alike in tt in
+        let (_, rv) = add_val binary32 y p hy.0 hp.0
+            (in_range32 (val y + val p)
+                (lin (e & hy.1) (reify atom) unfold follows in tt)
+                (lin (e & hy.2) (reify atom) unfold follows in tt)) in
+        rv ∙ ap (fl binary32) e ∙ hy.3 in
+    (hres, hid)
+
+-- ---- 6. `cg_jacobi_precond`
+
+pub cg_jacobi_precond_proof : needs.cg_jacobi_precond-goal
+unfolding model.cg_jacobi_precond
+cg_jacobi_precond_proof r inv_diag (hr, hi) =
+    let hres : specs.ValidOut (f32_mul r inv_diag) =
+        mul_sym r inv_diag (16 // 1) (4 // 1) (32768 // 1) hr.0 hi.0
+            hr.1 hr.2 (lin hi.1 (reify atom) unfold follows in tt) hi.2 fl_32768
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hzero : val r ≡ 𝟘 → val (f32_mul r inv_diag) ≡ 𝟘 = λ hr0.
+        f32_mul_zero r inv_diag hr.0 hi.0
+            (ap (λ z. z * val inv_diag) hr0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 7. `cg_res_sq`
+
+pub cg_res_sq_proof : needs.cg_res_sq-goal
+unfolding model.cg_res_sq
+cg_res_sq_proof r hr =
+    let (s0, s1) = sq_bound (val r) (16 // 1)
+        (lin hr.1 (reify atom) unfold follows in tt) hr.2 in
+    f32_mul_bound r r 𝟘 (256 // 1) hr.0 hr.0 fl_0 fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        s0 (lin s1 (reify atom) unfold follows in tt)
+
+-- ---- 8. `cg_axpy16`
+
+cg_axpy_lane : (y a x : Float) → specs.ValidField y → specs.ValidScalar a → specs.ValidField x
+    → specs.ValidOut (model.cg_axpy y a x)
+cg_axpy_lane y a x hy ha hx = (cg_axpy_proof y a x (hy, ha, hx)).0
+
+pub cg_axpy16_proof : needs.cg_axpy16-goal
+unfolding model.cg_axpy16 model.cg_axpy
+cg_axpy16_proof y a x
+    ((y0, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15),
+     (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15),
+     (x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15)) =
+    (cg_axpy_lane y.l0 a.l0 x.l0 y0 a0 x0,
+     cg_axpy_lane y.l1 a.l1 x.l1 y1 a1 x1,
+     cg_axpy_lane y.l2 a.l2 x.l2 y2 a2 x2,
+     cg_axpy_lane y.l3 a.l3 x.l3 y3 a3 x3,
+     cg_axpy_lane y.l4 a.l4 x.l4 y4 a4 x4,
+     cg_axpy_lane y.l5 a.l5 x.l5 y5 a5 x5,
+     cg_axpy_lane y.l6 a.l6 x.l6 y6 a6 x6,
+     cg_axpy_lane y.l7 a.l7 x.l7 y7 a7 x7,
+     cg_axpy_lane y.l8 a.l8 x.l8 y8 a8 x8,
+     cg_axpy_lane y.l9 a.l9 x.l9 y9 a9 x9,
+     cg_axpy_lane y.l10 a.l10 x.l10 y10 a10 x10,
+     cg_axpy_lane y.l11 a.l11 x.l11 y11 a11 x11,
+     cg_axpy_lane y.l12 a.l12 x.l12 y12 a12 x12,
+     cg_axpy_lane y.l13 a.l13 x.l13 y13 a13 x13,
+     cg_axpy_lane y.l14 a.l14 x.l14 y14 a14 x14,
+     cg_axpy_lane y.l15 a.l15 x.l15 y15 a15 x15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+zero_in lo hi = lit_in z32 𝟘 lo hi lit_0 fl_0
+
+one_in : (lo hi : ℚ) → lo ≤ (1 // 1) → (1 // 1) ≤ hi → F32InRange lo hi one32
+one_in lo hi = lit_in one32 (1 // 1) lo hi lit_1 fl_1_rat
+
+field_0 : specs.ValidField z32
+field_0 = zero_in (neg (16 // 1)) (16 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+coeff_1 : specs.ValidCoeff one32
+coeff_1 = one_in (1 // 2) (4 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+nonneg_0 : specs.ValidNonNeg z32
+nonneg_0 = zero_in 𝟘 (8192 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+pos_denom_1 : specs.ValidPosDenom one32
+pos_denom_1 = one_in (1 // 1024) (65536 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+scalar_0 : specs.ValidScalar z32
+scalar_0 = zero_in (neg (1024 // 1)) (1024 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+inv_diag_0 : specs.ValidInvDiag z32
+inv_diag_0 = zero_in 𝟘 (4 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+field16_0 : specs.ValidField16 z32x16
+field16_0 = (field_0, field_0, field_0, field_0, field_0, field_0, field_0, field_0,
+             field_0, field_0, field_0, field_0, field_0, field_0, field_0, field_0)
+
+scalar16_0 : specs.ValidScalar16 z32x16
+scalar16_0 = (scalar_0, scalar_0, scalar_0, scalar_0, scalar_0, scalar_0, scalar_0, scalar_0,
+              scalar_0, scalar_0, scalar_0, scalar_0, scalar_0, scalar_0, scalar_0, scalar_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    cg_coeff_clamp_ok = cg_coeff_clamp_proof;
+    cg_coeff_clamp_inhabited = (z32, field_0);
+    cg_div_flux_ok = cg_div_flux_proof;
+    cg_div_flux_inhabited = (one32, z32, z32, (coeff_1, field_0, field_0));
+    cg_alpha_safe_ok = cg_alpha_safe_proof;
+    cg_alpha_safe_inhabited = (z32, one32, (nonneg_0, pos_denom_1));
+    cg_beta_safe_ok = cg_beta_safe_proof;
+    cg_beta_safe_inhabited = (z32, one32, (nonneg_0, pos_denom_1));
+    cg_axpy_ok = cg_axpy_proof;
+    cg_axpy_inhabited = (z32, z32, z32, (field_0, scalar_0, field_0));
+    cg_jacobi_precond_ok = cg_jacobi_precond_proof;
+    cg_jacobi_precond_inhabited = (z32, z32, (field_0, inv_diag_0));
+    cg_res_sq_ok = cg_res_sq_proof;
+    cg_res_sq_inhabited = (z32, field_0);
+    cg_axpy16_ok = cg_axpy16_proof;
+    cg_axpy16_inhabited = (z32x16, z32x16, z32x16, (field16_0, scalar16_0, field16_0))
+}

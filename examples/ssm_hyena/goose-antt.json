@@ -1,0 +1,61 @@
+{
+  "name": "ssm_hyena",
+  "entry": "main.goose",
+  "sources": ["ssm_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "SsmHyenaSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌<◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from SsmHyenaSpec use ValidDecay, ValidGate, ValidSpec, ValidSig, ValidOut, ValidIdx, ValidSig16, ValidGate16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "ssm_kernel_decay",
+      "requires-antt": "ValidSig prev_h × ValidDecay decay",
+      "ensures-antt": "ValidSig result × (val prev_h ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "ssm_cmul_re",
+      "requires-antt": "ValidSpec ar × ValidSpec ai × ValidSpec br × ValidSpec bi",
+      "ensures-antt": "ValidOut result"
+    },
+    {
+      "func": "ssm_cmul_im",
+      "requires-antt": "ValidSpec ar × ValidSpec ai × ValidSpec br × ValidSpec bi",
+      "ensures-antt": "ValidOut result"
+    },
+    {
+      "func": "ssm_bfly_add",
+      "requires-antt": "ValidSig u × ValidSig v",
+      "ensures-antt": "ValidOut result"
+    },
+    {
+      "func": "ssm_bfly_sub",
+      "requires-antt": "ValidSig u × ValidSig v",
+      "ensures-antt": "ValidOut result × (val u ≡ val v → val result ≡ 𝟘)"
+    },
+    {
+      "func": "ssm_hyena_gate",
+      "requires-antt": "ValidSig y_conv × ValidGate gate",
+      "ensures-antt": "ValidSig result × (val gate ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "ssm_causal_mask",
+      "requires-antt": "ValidIdx idx × ValidIdx seq_len",
+      "ensures-antt": "result ≡ true → val idx < val seq_len"
+    },
+    {
+      "func": "ssm_hyena_gate16",
+      "requires-antt": "ValidSig16 y_conv × ValidGate16 gate",
+      "ensures-antt": "ValidSig16 result"
+    }
+  ]
+}

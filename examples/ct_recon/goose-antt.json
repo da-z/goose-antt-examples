@@ -1,0 +1,79 @@
+{
+  "name": "ct_recon",
+  "entry": "main.goose",
+  "sources": ["fdk_core.goose"],
+  "spec-mounts": {
+    "CtReconSpec": "specs"
+  },
+  "spec-imports": [
+    "from CtReconSpec use Denom16, InRange, UnitInterval, ValidCoord, ValidCoord16, ValidProj, ValidSourceDist, ValidTrig",
+    "from GooseLogic.Floats use IsFinite",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "fdk_proj_denom",
+    "fdk_inv_w_sq",
+    "fdk_det_coord",
+    "fdk_lerp1",
+    "fdk_bilerp",
+    "fdk_voxel_accum",
+    "fdk_in_detector",
+    "fdk_proj_denom16"
+  ],
+  "contracts": [
+    {
+      "func": "fdk_proj_denom",
+      "file": "fdk_core.goose",
+      "requires-antt": "ValidSourceDist d_so × ValidCoord x × ValidCoord y × ValidTrig cos_t × ValidTrig sin_t",
+      "ensures-antt": "InRange 𝟙 (20 // 1) result"
+    },
+    {
+      "func": "fdk_inv_w_sq",
+      "file": "fdk_core.goose",
+      "requires-antt": "ValidSourceDist d_so × InRange (1 // 32) 𝟙 inv_w",
+      "ensures-antt": "InRange 𝟘 (256 // 1) result"
+    },
+    {
+      "func": "fdk_det_coord",
+      "file": "fdk_core.goose",
+      "requires-antt": "InRange (𝟘 - (2 // 1)) (2 // 1) num × InRange (1 // 32) 𝟙 inv_w × InRange (4 // 1) (512 // 1) d_sd × InRange 𝟘 (512 // 1) center",
+      "ensures-antt": "InRange (𝟘 - (1088 // 1)) (1600 // 1) result"
+    },
+    {
+      "func": "fdk_lerp1",
+      "file": "fdk_core.goose",
+      "requires-antt": "ValidProj a × ValidProj b × UnitInterval t",
+      "ensures-antt": "InRange (𝟘 - (65 // 1)) (65 // 1) result"
+    },
+    {
+      "func": "fdk_bilerp",
+      "file": "fdk_core.goose",
+      "requires-antt": "ValidProj p00 × ValidProj p10 × ValidProj p01 × ValidProj p11 × UnitInterval fx × UnitInterval fy",
+      "ensures-antt": "InRange (𝟘 - (66 // 1)) (66 // 1) result"
+    },
+    {
+      "func": "fdk_voxel_accum",
+      "file": "fdk_core.goose",
+      "requires-antt": "InRange (𝟘 - (65536 // 1)) (65536 // 1) acc × InRange 𝟘 (256 // 1) weight × InRange (𝟘 - (66 // 1)) (66 // 1) sample",
+      "ensures-antt": "InRange (𝟘 - (82944 // 1)) (82944 // 1) result"
+    },
+    {
+      "func": "fdk_in_detector",
+      "file": "fdk_core.goose",
+      "requires-antt": "IsFinite u × IsFinite v × IsFinite max_u × IsFinite max_v",
+      "ensures-antt": "(result ≡ true) → ((𝟘 ≤ val u) × (val u ≤ val max_u) × (𝟘 ≤ val v) × (val v ≤ val max_v))"
+    },
+    {
+      "func": "fdk_proj_denom16",
+      "file": "fdk_core.goose",
+      "requires-antt": "ValidSourceDist d_so × ValidCoord16 x × ValidCoord y × ValidTrig cos_t × ValidTrig sin_t",
+      "ensures-antt": "Denom16 result × (result.l0 ≡ model.fdk_proj_denom d_so x.l0 y cos_t sin_t) × (result.l15 ≡ model.fdk_proj_denom d_so x.l15 y cos_t sin_t)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

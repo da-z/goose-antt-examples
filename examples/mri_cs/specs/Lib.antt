@@ -1,0 +1,36 @@
+-- Domain specifications for Compressed Sensing MRI (FISTA + Haar Wavelet + TV).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, ℚ, 𝟘, 𝟙, ◌//◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidSig : Float → Type 0
+ValidSig x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+abbrev pub ValidTau : Float → Type 0
+ValidTau x = F32InRange 𝟘 (16 // 1) x
+
+abbrev pub AllValidSig16 : F32x16 → Type 0
+AllValidSig16 v =
+    ValidSig v.l0 × ValidSig v.l1 × ValidSig v.l2 × ValidSig v.l3
+    × ValidSig v.l4 × ValidSig v.l5 × ValidSig v.l6 × ValidSig v.l7
+    × ValidSig v.l8 × ValidSig v.l9 × ValidSig v.l10 × ValidSig v.l11
+    × ValidSig v.l12 × ValidSig v.l13 × ValidSig v.l14 × ValidSig v.l15
+
+abbrev pub AllThreshEq16 : (Float → Float → Float) → F32x16 → Float → F32x16 → Type 0
+AllThreshEq16 f x tau res =
+    (res.l0 ≡ f x.l0 tau) × (res.l1 ≡ f x.l1 tau)
+    × (res.l2 ≡ f x.l2 tau) × (res.l3 ≡ f x.l3 tau)
+    × (res.l4 ≡ f x.l4 tau) × (res.l5 ≡ f x.l5 tau)
+    × (res.l6 ≡ f x.l6 tau) × (res.l7 ≡ f x.l7 tau)
+    × (res.l8 ≡ f x.l8 tau) × (res.l9 ≡ f x.l9 tau)
+    × (res.l10 ≡ f x.l10 tau) × (res.l11 ≡ f x.l11 tau)
+    × (res.l12 ≡ f x.l12 tau) × (res.l13 ≡ f x.l13 tau)
+    × (res.l14 ≡ f x.l14 tau) × (res.l15 ≡ f x.l15 tau)

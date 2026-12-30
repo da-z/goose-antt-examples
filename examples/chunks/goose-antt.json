@@ -1,0 +1,41 @@
+{
+  "name": "chunks",
+  "entry": "main.goose",
+  "sources": [
+    "chunks.goose"
+  ],
+  "spec-mounts": {
+    "Rattle.chunks.specs": "spec_bridge/chunks"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ],
+  "use-floats": false,
+  "spec-imports": [
+    "use Rattle.chunks.specs as specs",
+    "from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌, ◌<◌",
+    "from RattleIntegers.Integer use pos",
+    "from native.List use length",
+    "from GooseLogic.Words use two64",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "number_rows_chunked",
+      "file": "chunks.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "(r w : ℕ) → rows ≡ pos r → 0 < r → 0 < w → length pixels ≡ r * w → r * w < two64 → (length result ≡ length pixels) × ((i : ℕ) → i < length pixels → specs.get_or result i 0 ≡ i / w)",
+      "level": 0
+    },
+    {
+      "func": "number_rows",
+      "file": "chunks.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "(w : ℕ) → width ≡ pos w → 0 < w → length pixels < two64 → (length result ≡ length pixels) × ((i : ℕ) → i < length pixels → specs.get_or result i 0 ≡ i / w)",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

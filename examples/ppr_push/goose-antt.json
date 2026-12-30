@@ -1,0 +1,78 @@
+{
+  "name": "ppr_push",
+  "entry": "main.goose",
+  "sources": ["ppr_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "PprPushSpec": "specs"
+  },
+  "spec-imports": [
+    "from PprPushSpec use ValidProb, ValidProbOut, ValidAlpha, ValidDamp, ValidInvDeg, ValidThresh, ValidFlag, ValidRawMass, ValidProb16, ValidProbOut16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "ppr_add_prob",
+    "ppr_push_msg",
+    "ppr_accum_res",
+    "ppr_can_push",
+    "ppr_l1_cert",
+    "ppr_power_step",
+    "ppr_teleport",
+    "ppr_accum_res16"
+  ],
+  "contracts": [
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_add_prob",
+      "requires-antt": "ValidProb p_u × ValidAlpha alpha × ValidProb r_u",
+      "ensures-antt": "ValidProbOut result × (val p_u ≤ val result) × (val r_u ≡ 𝟘 → val result ≡ val p_u)"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_push_msg",
+      "requires-antt": "ValidProb r_u × ValidDamp one_minus_alpha × ValidInvDeg inv_deg",
+      "ensures-antt": "ValidProb result × (val r_u ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_accum_res",
+      "requires-antt": "ValidProb r_v × ValidProb msg",
+      "ensures-antt": "ValidProbOut result × (val r_v ≤ val result)"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_can_push",
+      "requires-antt": "ValidProb r_u × ValidThresh thresh",
+      "ensures-antt": "ValidFlag result"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_l1_cert",
+      "requires-antt": "ValidRawMass rem_mass",
+      "ensures-antt": "ValidProb result"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_power_step",
+      "requires-antt": "ValidProb acc × ValidDamp one_minus_alpha × ValidProb src_p × ValidInvDeg inv_deg",
+      "ensures-antt": "ValidProbOut result × (val acc ≤ val result)"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_teleport",
+      "requires-antt": "ValidProb val_in × ValidAlpha alpha × ValidFlag is_seed",
+      "ensures-antt": "ValidProbOut result × (val val_in ≤ val result)"
+    },
+    {
+      "file": "ppr_core.goose",
+      "func": "ppr_accum_res16",
+      "requires-antt": "ValidProb16 r_v × ValidProb16 msg",
+      "ensures-antt": "ValidProbOut16 result"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+-- Specifications for verified quantum chemistry kernels (Boys F_m(T) + DFT PBE XC).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use val
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from Prim.Native.Nat use ◌^◌
+
+abbrev pub InRange : Float → ℚ → ℚ → Type 0
+InRange x lo hi = (f : IsFinite x) × (lo ≤ val x) × (val x ≤ hi)
+
+-- Boys function domains and bounds.
+abbrev pub BoysSmallT : Float → Type 0
+BoysSmallT t = InRange t 𝟘 (nat 20)
+
+abbrev pub UnitInterval : Float → Type 0
+UnitInterval x = InRange x 𝟘 𝟙
+
+abbrev pub BoysF4Out : Float → Type 0
+BoysF4Out y = InRange y (𝟘 - nat 8) (nat 8)
+
+abbrev pub BoysDownOut : Float → Type 0
+BoysDownOut y = InRange y 𝟘 (nat 42)
+
+-- T >= 16 => inv_sqrt_t = T^(-1/2) in [0, 1/4], inv_2t = 1/(2T) in [0, 1/32].
+abbrev pub InvSqrtLargeT : Float → Type 0
+InvSqrtLargeT x = InRange x 𝟘 (1 // 4)
+
+abbrev pub InvTwoLargeT : Float → Type 0
+InvTwoLargeT x = InRange x 𝟘 (1 // 32)
+
+-- Odd factor 2*m - 1 <= 7 for m <= 4.
+abbrev pub OddFactor : Float → Type 0
+OddFactor x = InRange x 𝟘 (nat 8)
+
+-- DFT PBE domains and physical invariants.
+-- Exact power-of-two density floor: 2^-40 (~9.09e-13).
+abbrev pub rho_min_val : ℚ
+rho_min_val = 1 // (2 ^ 40)
+
+-- Safe density: finite and strictly positive (>= 2^-40).
+abbrev pub SafeRho : Float → Type 0
+SafeRho x = (f : IsFinite x) × (rho_min_val ≤ val x)
+
+-- Reduced density gradient squared s^2 >= 0 (up to 2^100 for F_x, 2^50 for dF_x/ds^2).
+abbrev pub ValidS2 : Float → Type 0
+ValidS2 s2 = InRange s2 𝟘 (nat (2 ^ 100))
+
+abbrev pub ValidS2Deriv : Float → Type 0
+ValidS2Deriv s2 = InRange s2 𝟘 (nat (2 ^ 50))
+
+-- Exact Lieb-Oxford exchange enhancement bound: 1 <= F_x(s^2) <= 1 + kappa (1.804).
+-- binary32(1.804) = 15133049 / 2^23 <= 1805 / 1000.
+abbrev pub LiebOxfordFx : Float → Type 0
+LiebOxfordFx fx = InRange fx 𝟙 (1805 // 1000)
+
+-- Monotonicity of PBE exchange enhancement: 0 <= dF_x/d(s^2) <= mu (0.21951497 < 1/4).
+abbrev pub ValidDfx : Float → Type 0
+ValidDfx dfx = InRange dfx 𝟘 (1 // 4)
+
+-- rho^(1/3) in [0, 1024] (covers densities up to 10^9 a.u., far beyond heavy nuclei).
+abbrev pub ValidRhoCbrt : Float → Type 0
+ValidRhoCbrt rc = InRange rc 𝟘 (nat 1024)
+
+-- Physical negativity of exchange energy per electron: eps_x <= 0 and finite.
+abbrev pub NegExchangeEnergy : Float → Type 0
+NegExchangeEnergy ex = InRange ex (𝟘 - nat 2048) 𝟘
+
+-- 16-lane SIMD lifted predicates.
+abbrev pub Lift16 : (Float → Type 0) → F32x16 → Type 0
+Lift16 P v =
+    P v.l0 × P v.l1 × P v.l2 × P v.l3 ×
+    P v.l4 × P v.l5 × P v.l6 × P v.l7 ×
+    P v.l8 × P v.l9 × P v.l10 × P v.l11 ×
+    P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub BoysSmallT16 : F32x16 → Type 0
+BoysSmallT16 = Lift16 BoysSmallT
+
+abbrev pub UnitInterval16 : F32x16 → Type 0
+UnitInterval16 = Lift16 UnitInterval
+
+abbrev pub BoysDownOut16 : F32x16 → Type 0
+BoysDownOut16 = Lift16 BoysDownOut
+
+abbrev pub ValidRhoCbrt16 : F32x16 → Type 0
+ValidRhoCbrt16 = Lift16 ValidRhoCbrt
+
+abbrev pub ValidS2Deriv16 : F32x16 → Type 0
+ValidS2Deriv16 = Lift16 ValidS2Deriv
+
+abbrev pub LiebOxfordFx16 : F32x16 → Type 0
+LiebOxfordFx16 = Lift16 LiebOxfordFx
+
+abbrev pub ValidDfx16 : F32x16 → Type 0
+ValidDfx16 = Lift16 ValidDfx
+
+abbrev pub NegExchangeEnergy16 : F32x16 → Type 0
+NegExchangeEnergy16 = Lift16 NegExchangeEnergy

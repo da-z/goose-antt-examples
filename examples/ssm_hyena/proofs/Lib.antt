@@ -1,0 +1,223 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/ssm_hyena`
+-- (AnTT-Verified O(L log L) FFT-Convolved S4/Hyena Long-Range SSM core kernels).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32, f32_add, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_mul_bound, f32_sub_bound, fl_0, fl_64, fl_256, in_range32,
+    sym_mul_sym
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use neg, ℚ, 𝟘, ◌*◌, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+use SsmHyenaSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals, exact dyadic grid points, and shared helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+lit_0 : HasVal z32 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+zero_in lo hi hlo hhi =
+    (lit_0.0,
+     lin (lit_0.1 & hlo) (reify atom) unfold follows in tt,
+     lin (lit_0.1 & hhi) (reify atom) unfold follows in tt,
+     ap (fl binary32) lit_0.1 ∙ fl_0 ∙ sym lit_0.1)
+
+mul_eq_zero : (x y : Float) → IsFinite x → IsFinite y
+    → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+mul_eq_zero x y xf yf e =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin e (reify atom) unfold follows in tt)
+            (lin e (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) e ∙ fl_0
+
+sig_mul_unit : (x y : Float) → specs.ValidSig x → specs.ValidGate y
+    → specs.ValidSig (f32_mul x y)
+sig_mul_unit x y hx hy =
+    let (p0, p1) = sym_mul_sym (val x) (val y) (64 // 1) (1 // 1)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin hx.1 (reify atom) unfold follows in tt) hx.2
+        (lin hy.1 (reify atom) unfold follows in tt) hy.2 in
+    f32_mul_bound x y (neg (64 // 1)) (64 // 1) hx.0 hy.0 (fl_neg (64 // 1) fl_64) fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin p0 (reify atom) unfold follows in tt) (lin p1 (reify atom) unfold follows in tt)
+
+spec_mul_bound : (x y : Float) → specs.ValidSpec x → specs.ValidSpec y
+    → specs.ValidSig (f32_mul x y)
+spec_mul_bound x y hx hy =
+    let (p0, p1) = sym_mul_sym (val x) (val y) (8 // 1) (8 // 1)
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin hx.1 (reify atom) unfold follows in tt) hx.2
+        (lin hy.1 (reify atom) unfold follows in tt) hy.2 in
+    f32_mul_bound x y (neg (64 // 1)) (64 // 1) hx.0 hy.0 (fl_neg (64 // 1) fl_64) fl_64
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin p0 (reify atom) unfold follows in tt) (lin p1 (reify atom) unfold follows in tt)
+
+-- ---- 1. `ssm_kernel_decay`
+
+pub ssm_kernel_decay_proof : needs.ssm_kernel_decay-goal
+unfolding model.ssm_kernel_decay
+ssm_kernel_decay_proof prev_h decay (hh, hd) =
+    let hd_gate : specs.ValidGate decay =
+        (hd.0, lin hd.1 (reify atom) unfold follows in tt, hd.2, hd.3) in
+    (sig_mul_unit prev_h decay hh hd_gate,
+     λ heq. mul_eq_zero prev_h decay hh.0 hd.0
+         (ap (λ q. q * val decay) heq ∙ ring (reify atom) unfold alike in tt))
+
+-- ---- 2. `ssm_bfly_add` and `ssm_bfly_sub`
+
+pub ssm_bfly_add_proof : needs.ssm_bfly_add-goal
+unfolding model.ssm_bfly_add
+ssm_bfly_add_proof u v (hu, hv) =
+    f32_add_bound u v (neg (256 // 1)) (256 // 1) hu.0 hv.0 (fl_neg (256 // 1) fl_256) fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hu.1 & hv.1) (reify atom) unfold follows in tt)
+        (lin (hu.2 & hv.2) (reify atom) unfold follows in tt)
+
+pub ssm_bfly_sub_proof : needs.ssm_bfly_sub-goal
+unfolding model.ssm_bfly_sub
+ssm_bfly_sub_proof u v (hu, hv) =
+    (f32_sub_bound u v (neg (256 // 1)) (256 // 1) hu.0 hv.0 (fl_neg (256 // 1) fl_256) fl_256
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (hu.1 & hv.2) (reify atom) unfold follows in tt)
+        (lin (hu.2 & hv.1) (reify atom) unfold follows in tt),
+     λ heq.
+        let e : val u - val v ≡ 𝟘 =
+            ap (λ q. q - val v) heq ∙ ring (reify atom) unfold alike in tt in
+        let (_, rv) = sub_val binary32 u v hu.0 hv.0
+            (in_range32 (val u - val v)
+                (lin e (reify atom) unfold follows in tt)
+                (lin e (reify atom) unfold follows in tt)) in
+        rv ∙ ap (fl binary32) e ∙ fl_0)
+
+-- ---- 3. `ssm_cmul_re` and `ssm_cmul_im`
+
+pub ssm_cmul_re_proof : needs.ssm_cmul_re-goal
+unfolding model.ssm_cmul_re model.ssm_bfly_sub
+ssm_cmul_re_proof ar ai br bi (har, hai, hbr, hbi) =
+    (ssm_bfly_sub_proof (f32_mul ar br) (f32_mul ai bi)
+        (spec_mul_bound ar br har hbr, spec_mul_bound ai bi hai hbi)).0
+
+pub ssm_cmul_im_proof : needs.ssm_cmul_im-goal
+unfolding model.ssm_cmul_im model.ssm_bfly_add
+ssm_cmul_im_proof ar ai br bi (har, hai, hbr, hbi) =
+    ssm_bfly_add_proof (f32_mul ar bi) (f32_mul ai br)
+        (spec_mul_bound ar bi har hbi, spec_mul_bound ai br hai hbr)
+
+-- ---- 4. `ssm_hyena_gate`
+
+pub ssm_hyena_gate_proof : needs.ssm_hyena_gate-goal
+unfolding model.ssm_hyena_gate
+ssm_hyena_gate_proof y_conv gate (hy, hg) =
+    (sig_mul_unit y_conv gate hy hg,
+     λ heq. mul_eq_zero y_conv gate hy.0 hg.0
+         (ap (λ q. val y_conv * q) heq ∙ ring (reify atom) unfold alike in tt))
+
+-- ---- 5. `ssm_causal_mask`
+
+pub ssm_causal_mask_proof : needs.ssm_causal_mask-goal
+unfolding model.ssm_causal_mask
+ssm_causal_mask_proof idx seq_len (hi, hs) h =
+    (lt_iff idx seq_len hi.0 hs.0).0 (subst T (sym h) tt)
+
+-- ---- 6. `ssm_hyena_gate16`
+
+ssm_hyena_gate_lane : (y_conv gate : Float) → specs.ValidSig y_conv → specs.ValidGate gate
+    → specs.ValidSig (model.ssm_hyena_gate y_conv gate)
+ssm_hyena_gate_lane y_conv gate hy hg = (ssm_hyena_gate_proof y_conv gate (hy, hg)).0
+
+pub ssm_hyena_gate16_proof : needs.ssm_hyena_gate16-goal
+unfolding model.ssm_hyena_gate16 model.ssm_hyena_gate
+ssm_hyena_gate16_proof y g
+    ((y0, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15),
+     (g0, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15)) =
+    (ssm_hyena_gate_lane y.l0 g.l0 y0 g0,
+     ssm_hyena_gate_lane y.l1 g.l1 y1 g1,
+     ssm_hyena_gate_lane y.l2 g.l2 y2 g2,
+     ssm_hyena_gate_lane y.l3 g.l3 y3 g3,
+     ssm_hyena_gate_lane y.l4 g.l4 y4 g4,
+     ssm_hyena_gate_lane y.l5 g.l5 y5 g5,
+     ssm_hyena_gate_lane y.l6 g.l6 y6 g6,
+     ssm_hyena_gate_lane y.l7 g.l7 y7 g7,
+     ssm_hyena_gate_lane y.l8 g.l8 y8 g8,
+     ssm_hyena_gate_lane y.l9 g.l9 y9 g9,
+     ssm_hyena_gate_lane y.l10 g.l10 y10 g10,
+     ssm_hyena_gate_lane y.l11 g.l11 y11 g11,
+     ssm_hyena_gate_lane y.l12 g.l12 y12 g12,
+     ssm_hyena_gate_lane y.l13 g.l13 y13 g13,
+     ssm_hyena_gate_lane y.l14 g.l14 y14 g14,
+     ssm_hyena_gate_lane y.l15 g.l15 y15 g15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+decay_0 : specs.ValidDecay z32
+decay_0 = zero_in 𝟘 (1 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+gate_0 : specs.ValidGate z32
+gate_0 = zero_in (neg (1 // 1)) (1 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+spec_0 : specs.ValidSpec z32
+spec_0 = zero_in (neg (8 // 1)) (8 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+sig_0 : specs.ValidSig z32
+sig_0 = zero_in (neg (64 // 1)) (64 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+idx_0 : specs.ValidIdx z32
+idx_0 = zero_in 𝟘 (16384 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+sig16_0 : specs.ValidSig16 z32x16
+sig16_0 = (sig_0, sig_0, sig_0, sig_0, sig_0, sig_0, sig_0, sig_0,
+           sig_0, sig_0, sig_0, sig_0, sig_0, sig_0, sig_0, sig_0)
+
+gate16_0 : specs.ValidGate16 z32x16
+gate16_0 = (gate_0, gate_0, gate_0, gate_0, gate_0, gate_0, gate_0, gate_0,
+            gate_0, gate_0, gate_0, gate_0, gate_0, gate_0, gate_0, gate_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    ssm_kernel_decay_ok = ssm_kernel_decay_proof;
+    ssm_kernel_decay_inhabited = (z32, z32, (sig_0, decay_0));
+    ssm_cmul_re_ok = ssm_cmul_re_proof;
+    ssm_cmul_re_inhabited = (z32, z32, z32, z32, (spec_0, spec_0, spec_0, spec_0));
+    ssm_cmul_im_ok = ssm_cmul_im_proof;
+    ssm_cmul_im_inhabited = (z32, z32, z32, z32, (spec_0, spec_0, spec_0, spec_0));
+    ssm_bfly_add_ok = ssm_bfly_add_proof;
+    ssm_bfly_add_inhabited = (z32, z32, (sig_0, sig_0));
+    ssm_bfly_sub_ok = ssm_bfly_sub_proof;
+    ssm_bfly_sub_inhabited = (z32, z32, (sig_0, sig_0));
+    ssm_hyena_gate_ok = ssm_hyena_gate_proof;
+    ssm_hyena_gate_inhabited = (z32, z32, (sig_0, gate_0));
+    ssm_causal_mask_ok = ssm_causal_mask_proof;
+    ssm_causal_mask_inhabited = (z32, z32, (idx_0, idx_0));
+    ssm_hyena_gate16_ok = ssm_hyena_gate16_proof;
+    ssm_hyena_gate16_inhabited = (z32x16, z32x16, (sig16_0, gate16_0))
+}

@@ -1,0 +1,317 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/lowrank_evo`
+-- (Verified Randomized Nystrom / CountSketch Evoformer Triangle Update core kernels).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_le, f32_lt, f32_mul, f32_of_nat, f32_sub
+from GooseLogic.Proofs use
+    F32InRange, f32_add_bound, f32_mul_bound, f32_sub_bound, fl_0, fl_8, fl_64, fl_256, fl_512,
+    fl_65536, in_range32, nonneg_mul_bound, sym_mul_sym
+from RattleFloats.Proofs.Compare use le_iff, lt_iff
+from RattleFloats.Proofs.FloatOps use InRange, add_val, mul_val, sub_val
+from RattleFloats.Proofs.Rounding use fl-neg
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use LowrankEvoSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete zero literal, exact dyadic grid points, and shared helpers
+
+fl_neg : (q : ℚ) → fl binary32 q ≡ q → fl binary32 (neg q) ≡ neg q
+fl_neg q h = fl-neg binary32 q ∙ ap neg h
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+lit_0 : HasVal z32 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+zero_in lo hi hlo hhi =
+    (lit_0.0,
+     lin (lit_0.1 & hlo) (reify atom) unfold follows in tt,
+     lin (lit_0.1 & hhi) (reify atom) unfold follows in tt,
+     ap (fl binary32) lit_0.1 ∙ fl_0 ∙ sym lit_0.1)
+
+f32_mul_sym_bound : (x y : Float) (A B M : ℚ)
+    → IsFinite x → IsFinite y
+    → 𝟘 ≤ A → 𝟘 ≤ B
+    → neg A ≤ val x → val x ≤ A
+    → neg B ≤ val y → val y ≤ B
+    → fl binary32 M ≡ M → M ≤ nat 65536 → A * B ≤ M
+    → F32InRange (neg M) M (f32_mul x y)
+f32_mul_sym_bound x y A B M xf yf hA hB hx0 hx1 hy0 hy1 fM hM hAB =
+    let (p0, p1) = sym_mul_sym (val x) (val y) A B hA hB
+        (lin hx0 (reify atom) unfold follows in tt) hx1
+        (lin hy0 (reify atom) unfold follows in tt) hy1 in
+    f32_mul_bound x y (neg M) M xf yf (fl_neg M fM) fM
+        (lin hM (reify atom) unfold follows in tt) hM
+        (lin (p0 & hAB) (reify atom) unfold follows in tt)
+        (lin (p1 & hAB) (reify atom) unfold follows in tt)
+
+f32_mul_zero_r : (x y : Float) → IsFinite x → IsFinite y → val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_zero_r x y xf yf hy0 =
+    let e : val x * val y ≡ 𝟘 =
+        ap (λ z. val x * z) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin e (reify atom) unfold follows in tt)
+            (lin e (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) e ∙ fl_0
+
+f32_mul_zero_l : (x y : Float) → IsFinite x → IsFinite y → val x ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_zero_l x y xf yf hx0 =
+    let e : val x * val y ≡ 𝟘 =
+        ap (λ z. z * val y) hx0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin e (reify atom) unfold follows in tt)
+            (lin e (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) e ∙ fl_0
+
+f32_add_zero_r : (x y : Float) → IsFinite x → IsFinite y
+    → fl binary32 (val x) ≡ val x → InRange binary32 (val x)
+    → val y ≡ 𝟘 → val (f32_add x y) ≡ val x
+f32_add_zero_r x y xf yf hfl hin hy0 =
+    let e : val x + val y ≡ val x =
+        ap (λ z. val x + z) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = add_val binary32 x y xf yf (subst (InRange binary32) (sym e) hin) in
+    rv ∙ ap (fl binary32) e ∙ hfl
+
+f32_sub_zero_r : (x y : Float) → IsFinite x → IsFinite y
+    → fl binary32 (val x) ≡ val x → InRange binary32 (val x)
+    → val y ≡ 𝟘 → val (f32_sub x y) ≡ val x
+f32_sub_zero_r x y xf yf hfl hin hy0 =
+    let e : val x - val y ≡ val x =
+        ap (λ z. val x - z) hy0 ∙ ring (reify atom) unfold alike in tt in
+    let (_, rv) = sub_val binary32 x y xf yf (subst (InRange binary32) (sym e) hin) in
+    rv ∙ ap (fl binary32) e ∙ hfl
+
+-- ---- 1. `lre_sketch_step`
+
+pub lre_sketch_step_proof : needs.lre_sketch_step-goal
+unfolding model.lre_sketch_step
+lre_sketch_step_proof acc sign x (hacc, hsign, hx) =
+    let prod = f32_mul sign x in
+    let hprod : F32InRange (neg (8 // 1)) (8 // 1) prod =
+        f32_mul_sym_bound sign x (1 // 1) (8 // 1) (8 // 1) hsign.0 hx.0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hsign.1 hsign.2 hx.1 hx.2 fl_8
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.ValidOut (f32_add acc prod) =
+        f32_add_bound acc prod (neg (256 // 1)) (256 // 1) hacc.0 hprod.0
+            (fl_neg (256 // 1) fl_256) fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hacc.1 & hprod.1) (reify atom) unfold follows in tt)
+            (lin (hacc.2 & hprod.2) (reify atom) unfold follows in tt) in
+    let hid : val x ≡ 𝟘 → val (f32_add acc prod) ≡ val acc = λ hx0.
+        f32_add_zero_r acc prod hacc.0 hprod.0 hacc.3
+            (in_range32 (val acc)
+                (lin hacc.1 (reify atom) unfold follows in tt)
+                (lin hacc.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_r sign x hsign.0 hx.0 hx0) in
+    (hres, hid)
+
+-- ---- 2. `lre_orth_step`
+
+pub lre_orth_step_proof : needs.lre_orth_step-goal
+unfolding model.lre_orth_step
+lre_orth_step_proof v proj q (hv, hproj, hq) =
+    let prod = f32_mul proj q in
+    let hprod : F32InRange (neg (64 // 1)) (64 // 1) prod =
+        f32_mul_sym_bound proj q (8 // 1) (8 // 1) (64 // 1) hproj.0 hq.0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hproj.1 hproj.2 hq.1 hq.2 fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.ValidOut (f32_sub v prod) =
+        f32_sub_bound v prod (neg (256 // 1)) (256 // 1) hv.0 hprod.0
+            (fl_neg (256 // 1) fl_256) fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hv.1 & hprod.2) (reify atom) unfold follows in tt)
+            (lin (hv.2 & hprod.1) (reify atom) unfold follows in tt) in
+    let hid : val proj ≡ 𝟘 → val (f32_sub v prod) ≡ val v = λ hp0.
+        f32_sub_zero_r v prod hv.0 hprod.0 hv.3
+            (in_range32 (val v)
+                (lin hv.1 (reify atom) unfold follows in tt)
+                (lin hv.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_l proj q hproj.0 hq.0 hp0) in
+    (hres, hid)
+
+-- ---- 3. `lre_vec_scale`
+
+pub lre_vec_scale_proof : needs.lre_vec_scale-goal
+unfolding model.lre_vec_scale
+lre_vec_scale_proof v inv_norm (hv, hinv) =
+    let hres : specs.ValidScaleOut (f32_mul v inv_norm) =
+        f32_mul_sym_bound v inv_norm (8 // 1) (64 // 1) (512 // 1) hv.0 hinv.0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hv.1 hv.2 (lin hinv.1 (reify atom) unfold follows in tt) hinv.2 fl_512
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    (hres, f32_mul_zero_l v inv_norm hv.0 hinv.0)
+
+-- ---- 4. `lre_rank_mac`
+
+pub lre_rank_mac_proof : needs.lre_rank_mac-goal
+unfolding model.lre_rank_mac
+lre_rank_mac_proof acc w v (hacc, hw, hv) =
+    let prod = f32_mul w v in
+    let hprod : F32InRange (neg (64 // 1)) (64 // 1) prod =
+        f32_mul_sym_bound w v (8 // 1) (8 // 1) (64 // 1) hw.0 hv.0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            hw.1 hw.2 hv.1 hv.2 fl_64
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let hres : specs.ValidOut (f32_add acc prod) =
+        f32_add_bound acc prod (neg (256 // 1)) (256 // 1) hacc.0 hprod.0
+            (fl_neg (256 // 1) fl_256) fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hacc.1 & hprod.1) (reify atom) unfold follows in tt)
+            (lin (hacc.2 & hprod.2) (reify atom) unfold follows in tt) in
+    let hid : val w ≡ 𝟘 → val (f32_add acc prod) ≡ val acc = λ hw0.
+        f32_add_zero_r acc prod hacc.0 hprod.0 hacc.3
+            (in_range32 (val acc)
+                (lin hacc.1 (reify atom) unfold follows in tt)
+                (lin hacc.2 (reify atom) unfold follows in tt))
+            (f32_mul_zero_l w v hw.0 hv.0 hw0) in
+    (hres, hid)
+
+-- ---- 5. `lre_resid_var`
+
+norm2_0 : specs.ValidNorm2 z32
+norm2_0 = zero_in 𝟘 (256 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+pub lre_resid_var_proof : needs.lre_resid_var-goal
+unfolding model.lre_resid_var
+lre_resid_var_proof b_norm2 v_norm2 (hb, hv) =
+    let diff = f32_sub b_norm2 v_norm2 in
+    let hdiff : F32InRange (neg (256 // 1)) (256 // 1) diff =
+        f32_sub_bound b_norm2 v_norm2 (neg (256 // 1)) (256 // 1) hb.0 hv.0
+            (fl_neg (256 // 1) fl_256) fl_256
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            (lin (hb.1 & hv.2) (reify atom) unfold follows in tt)
+            (lin (hb.2 & hv.1) (reify atom) unfold follows in tt) in
+    go diff hdiff (f32_lt diff z32) refl
+  where
+    go : (d : Float) → F32InRange (neg (256 // 1)) (256 // 1) d
+        → (b : Bool) → b ≡ f32_lt d z32 → specs.ValidNorm2 (cond b z32 d)
+    go _ _ true _ = norm2_0
+    go d hd false hc =
+        let h_not_lt : ¬ (val d < val z32) =
+            λ h. subst T (sym hc) ((lt_iff d z32 hd.0 lit_0.0).1 h) in
+        let h0 : 𝟘 ≤ val d =
+            lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        (hd.0, h0, hd.2, hd.3)
+
+-- ---- 6. `lre_frob_bound`
+
+pub lre_frob_bound_proof : needs.lre_frob_bound-goal
+unfolding model.lre_frob_bound
+lre_frob_bound_proof a_norm2 resid_var (ha, hr) =
+    let (p0, p1) = nonneg_mul_bound (val a_norm2) (val resid_var) (256 // 1) (256 // 1)
+        ha.1 ha.2 hr.1 hr.2 in
+    f32_mul_bound a_norm2 resid_var 𝟘 (65536 // 1) ha.0 hr.0 fl_0 fl_65536
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        p0 (lin p1 (reify atom) unfold follows in tt)
+
+-- ---- 7. `lre_rank_ok`
+
+pub lre_rank_ok_proof : needs.lre_rank_ok-goal
+unfolding model.lre_rank_ok
+lre_rank_ok_proof err_bound_sq tol_sq (he, ht) h =
+    (le_iff err_bound_sq tol_sq he.0 ht.0).0 (subst T (sym h) tt)
+
+-- ---- 8. `lre_rank_mac16`
+
+lre_rank_mac_lane : (acc w v : Float)
+    → specs.ValidAcc acc → specs.ValidFactor w → specs.ValidFactor v
+    → specs.ValidOut (model.lre_rank_mac acc w v)
+lre_rank_mac_lane acc w v ha hw hv = (lre_rank_mac_proof acc w v (ha, hw, hv)).0
+
+pub lre_rank_mac16_proof : needs.lre_rank_mac16-goal
+unfolding model.lre_rank_mac16 model.lre_rank_mac
+lre_rank_mac16_proof acc w v
+    ((a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15),
+     (w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15),
+     hv) =
+    (lre_rank_mac_lane acc.l0 w.l0 v a0 w0 hv,
+     lre_rank_mac_lane acc.l1 w.l1 v a1 w1 hv,
+     lre_rank_mac_lane acc.l2 w.l2 v a2 w2 hv,
+     lre_rank_mac_lane acc.l3 w.l3 v a3 w3 hv,
+     lre_rank_mac_lane acc.l4 w.l4 v a4 w4 hv,
+     lre_rank_mac_lane acc.l5 w.l5 v a5 w5 hv,
+     lre_rank_mac_lane acc.l6 w.l6 v a6 w6 hv,
+     lre_rank_mac_lane acc.l7 w.l7 v a7 w7 hv,
+     lre_rank_mac_lane acc.l8 w.l8 v a8 w8 hv,
+     lre_rank_mac_lane acc.l9 w.l9 v a9 w9 hv,
+     lre_rank_mac_lane acc.l10 w.l10 v a10 w10 hv,
+     lre_rank_mac_lane acc.l11 w.l11 v a11 w11 hv,
+     lre_rank_mac_lane acc.l12 w.l12 v a12 w12 hv,
+     lre_rank_mac_lane acc.l13 w.l13 v a13 w13 hv,
+     lre_rank_mac_lane acc.l14 w.l14 v a14 w14 hv,
+     lre_rank_mac_lane acc.l15 w.l15 v a15 w15 hv)
+
+-- ---- Mechanical non-vacuity witnesses
+
+factor_0 : specs.ValidFactor z32
+factor_0 = zero_in (neg (8 // 1)) (8 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+sign_0 : specs.ValidSign z32
+sign_0 = zero_in (neg (1 // 1)) (1 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+inv_norm_0 : specs.ValidInvNorm z32
+inv_norm_0 = zero_in 𝟘 (64 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+acc_0 : specs.ValidAcc z32
+acc_0 = zero_in (neg (128 // 1)) (128 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+errsq_0 : specs.ValidErrSq z32
+errsq_0 = zero_in 𝟘 (65536 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+acc16_0 : specs.ValidAcc16 z32x16
+acc16_0 = (acc_0, acc_0, acc_0, acc_0, acc_0, acc_0, acc_0, acc_0,
+           acc_0, acc_0, acc_0, acc_0, acc_0, acc_0, acc_0, acc_0)
+
+factor16_0 : specs.ValidFactor16 z32x16
+factor16_0 = (factor_0, factor_0, factor_0, factor_0, factor_0, factor_0, factor_0, factor_0,
+              factor_0, factor_0, factor_0, factor_0, factor_0, factor_0, factor_0, factor_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    lre_sketch_step_ok = lre_sketch_step_proof;
+    lre_sketch_step_inhabited = (z32, z32, z32, (acc_0, sign_0, factor_0));
+    lre_orth_step_ok = lre_orth_step_proof;
+    lre_orth_step_inhabited = (z32, z32, z32, (acc_0, factor_0, factor_0));
+    lre_vec_scale_ok = lre_vec_scale_proof;
+    lre_vec_scale_inhabited = (z32, z32, (factor_0, inv_norm_0));
+    lre_rank_mac_ok = lre_rank_mac_proof;
+    lre_rank_mac_inhabited = (z32, z32, z32, (acc_0, factor_0, factor_0));
+    lre_resid_var_ok = lre_resid_var_proof;
+    lre_resid_var_inhabited = (z32, z32, (norm2_0, norm2_0));
+    lre_frob_bound_ok = lre_frob_bound_proof;
+    lre_frob_bound_inhabited = (z32, z32, (norm2_0, norm2_0));
+    lre_rank_ok_ok = lre_rank_ok_proof;
+    lre_rank_ok_inhabited = (z32, z32, (errsq_0, errsq_0));
+    lre_rank_mac16_ok = lre_rank_mac16_proof;
+    lre_rank_mac16_inhabited = (z32x16, z32x16, z32, (acc16_0, factor16_0, factor_0))
+}

@@ -1,0 +1,95 @@
+{
+  "name": "pair_hmm",
+  "entry": "main.goose",
+  "sources": [
+    "pair_hmm_core.goose"
+  ],
+  "spec-mounts": {
+    "PhmmSpecs": "specs"
+  },
+  "spec-imports": [
+    "use PhmmSpecs as specs",
+    "from GooseLogic.Floats use F32x16, F64x8, Float, IsFinite",
+    "from RattleFloats.Value use val",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "phmm_prior_f32",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.Prob p_match × specs.Prob p_mis",
+      "ensures-antt": "specs.Prob result × ((r_base ≡ h_base) → result ≡ p_match) × (((r_base ≡ h_base) → ⊥) → result ≡ p_mis)",
+      "level": 0
+    },
+    {
+      "func": "phmm_cell_m_f32",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.Prob prior × specs.MatchTrans mm im dm × specs.StateF32 m_diag × specs.StateF32 i_diag × specs.StateF32 d_diag",
+      "ensures-antt": "specs.StateOutF32 result",
+      "level": 0
+    },
+    {
+      "func": "phmm_cell_i_f32",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.GapTrans mi ii × specs.StateF32 m_up × specs.StateF32 i_up",
+      "ensures-antt": "specs.StateOutF32 result",
+      "level": 0
+    },
+    {
+      "func": "phmm_cell_d_f32",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.GapTrans md dd × specs.StateF32 m_left × specs.StateF32 d_left",
+      "ensures-antt": "specs.StateOutF32 result",
+      "level": 0
+    },
+    {
+      "func": "phmm_needs_f64",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "IsFinite acc",
+      "ensures-antt": "specs.UnderflowFreeAccept acc result",
+      "level": 0
+    },
+    {
+      "func": "phmm_step16_f32",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.Prob16 prior × specs.MatchTrans16 mm im dm × specs.GapTrans16 mi ii × specs.GapTrans16 md dd × specs.State16 m_diag × specs.State16 i_diag × specs.State16 d_diag × specs.State16 m_up × specs.State16 i_up × specs.State16 m_left × specs.State16 d_left",
+      "ensures-antt": "specs.StateOut16 result.m × specs.StateOut16 result.i × specs.StateOut16 result.d × (result.m.l0 ≡ model.phmm_cell_m_f32 prior.l0 mm.l0 im.l0 dm.l0 m_diag.l0 i_diag.l0 d_diag.l0) × (result.i.l0 ≡ model.phmm_cell_i_f32 mi.l0 ii.l0 m_up.l0 i_up.l0) × (result.d.l0 ≡ model.phmm_cell_d_f32 md.l0 dd.l0 m_left.l0 d_left.l0) × (result.m.l15 ≡ model.phmm_cell_m_f32 prior.l15 mm.l15 im.l15 dm.l15 m_diag.l15 i_diag.l15 d_diag.l15) × (result.i.l15 ≡ model.phmm_cell_i_f32 mi.l15 ii.l15 m_up.l15 i_up.l15) × (result.d.l15 ≡ model.phmm_cell_d_f32 md.l15 dd.l15 m_left.l15 d_left.l15)",
+      "level": 0
+    },
+    {
+      "func": "phmm_cell_m_f64",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.Prob prior × specs.MatchTrans mm im dm × specs.StateF64 m_diag × specs.StateF64 i_diag × specs.StateF64 d_diag",
+      "ensures-antt": "specs.StateOutF64 result",
+      "level": 0
+    },
+    {
+      "func": "phmm_cell_i_f64",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.GapTrans mi ii × specs.StateF64 m_up × specs.StateF64 i_up",
+      "ensures-antt": "specs.StateOutF64 result",
+      "level": 0
+    },
+    {
+      "func": "phmm_cell_d_f64",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.GapTrans md dd × specs.StateF64 m_left × specs.StateF64 d_left",
+      "ensures-antt": "specs.StateOutF64 result",
+      "level": 0
+    },
+    {
+      "func": "phmm_step8_f64",
+      "file": "pair_hmm_core.goose",
+      "requires-antt": "specs.Prob8 prior × specs.MatchTrans8 mm im dm × specs.GapTrans8 mi ii × specs.GapTrans8 md dd × specs.State8 m_diag × specs.State8 i_diag × specs.State8 d_diag × specs.State8 m_up × specs.State8 i_up × specs.State8 m_left × specs.State8 d_left",
+      "ensures-antt": "specs.StateOut8 result.m × specs.StateOut8 result.i × specs.StateOut8 result.d × (result.m.l0 ≡ model.phmm_cell_m_f64 prior.l0 mm.l0 im.l0 dm.l0 m_diag.l0 i_diag.l0 d_diag.l0) × (result.i.l0 ≡ model.phmm_cell_i_f64 mi.l0 ii.l0 m_up.l0 i_up.l0) × (result.d.l0 ≡ model.phmm_cell_d_f64 md.l0 dd.l0 m_left.l0 d_left.l0) × (result.m.l7 ≡ model.phmm_cell_m_f64 prior.l7 mm.l7 im.l7 dm.l7 m_diag.l7 i_diag.l7 d_diag.l7) × (result.i.l7 ≡ model.phmm_cell_i_f64 mi.l7 ii.l7 m_up.l7 i_up.l7) × (result.d.l7 ≡ model.phmm_cell_d_f64 md.l7 dd.l7 m_left.l7 d_left.l7)",
+      "level": 0
+    }
+  ],
+  "use-floats": true,
+  "allow-ffi": [],
+  "proofs-dir": "proofs",
+  "proofs-module": "proofs",
+  "native-extensions": [
+    "nat"
+  ]
+}

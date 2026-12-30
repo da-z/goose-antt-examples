@@ -1,0 +1,71 @@
+-- Domain specifications for RKL2 Super-Time-Stepping (2nd-order Runge-Kutta-Legendre).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, ℚ, 𝟘, ◌//◌
+
+-- Valid RKL2 stage index j in [2, 64]
+abbrev pub ValidStage : Float → Type 0
+ValidStage j = F32InRange (2 // 1) (64 // 1) j
+
+-- Valid biological/physical concentration in [0, 1]
+abbrev pub ValidUnit : Float → Type 0
+ValidUnit u = F32InRange 𝟘 (1 // 1) u
+
+-- Valid RKL2 intermediate stage field in [-1, 2]
+abbrev pub ValidField : Float → Type 0
+ValidField y = F32InRange (neg (1 // 1)) (2 // 1) y
+
+-- Valid 7-point 3D discrete Laplacian in [-16, 16]
+abbrev pub ValidLap : Float → Type 0
+ValidLap f = F32InRange (neg (16 // 1)) (16 // 1) f
+
+-- Valid RKL2 3-term Legendre weights: mu in [1, 3], nu in [-2, 0]
+abbrev pub ValidMu : Float → Type 0
+ValidMu m = F32InRange (1 // 1) (3 // 1) m
+
+abbrev pub ValidNu : Float → Type 0
+ValidNu n = F32InRange (neg (2 // 1)) 𝟘 n
+
+-- Valid scaled super-step flux weights: mu_t * dt in [0, 1/2], gamma_t * dt in [-1/2, 0]
+abbrev pub ValidMuDt : Float → Type 0
+ValidMuDt m = F32InRange 𝟘 (1 // 2) m
+
+abbrev pub ValidGammaDt : Float → Type 0
+ValidGammaDt g = F32InRange (neg (1 // 2)) 𝟘 g
+
+-- Valid super-timestep and explicit CFL timestep
+abbrev pub ValidDtSuper : Float → Type 0
+ValidDtSuper dt = F32InRange 𝟘 (64 // 1) dt
+
+abbrev pub ValidDtExp : Float → Type 0
+ValidDtExp dt = F32InRange 𝟘 (1 // 4) dt
+
+-- Valid Strang reaction half-step rate in [0, 1/2]
+abbrev pub ValidRate : Float → Type 0
+ValidRate r = F32InRange 𝟘 (1 // 2) r
+
+-- 16-lane field/Laplacian preconditions & postconditions
+abbrev pub ValidField16 : F32x16 → Type 0
+ValidField16 v =
+    ValidField v.l0 × ValidField v.l1 × ValidField v.l2 × ValidField v.l3
+    × ValidField v.l4 × ValidField v.l5 × ValidField v.l6 × ValidField v.l7
+    × ValidField v.l8 × ValidField v.l9 × ValidField v.l10 × ValidField v.l11
+    × ValidField v.l12 × ValidField v.l13 × ValidField v.l14 × ValidField v.l15
+
+abbrev pub ValidLap16 : F32x16 → Type 0
+ValidLap16 v =
+    ValidLap v.l0 × ValidLap v.l1 × ValidLap v.l2 × ValidLap v.l3
+    × ValidLap v.l4 × ValidLap v.l5 × ValidLap v.l6 × ValidLap v.l7
+    × ValidLap v.l8 × ValidLap v.l9 × ValidLap v.l10 × ValidLap v.l11
+    × ValidLap v.l12 × ValidLap v.l13 × ValidLap v.l14 × ValidLap v.l15
+
+abbrev pub ValidStageOut : Float → Type 0
+ValidStageOut y = F32InRange (neg (32 // 1)) (32 // 1) y
+
+abbrev pub ValidStageOut16 : F32x16 → Type 0
+ValidStageOut16 v =
+    ValidStageOut v.l0 × ValidStageOut v.l1 × ValidStageOut v.l2 × ValidStageOut v.l3
+    × ValidStageOut v.l4 × ValidStageOut v.l5 × ValidStageOut v.l6 × ValidStageOut v.l7
+    × ValidStageOut v.l8 × ValidStageOut v.l9 × ValidStageOut v.l10 × ValidStageOut v.l11
+    × ValidStageOut v.l12 × ValidStageOut v.l13 × ValidStageOut v.l14 × ValidStageOut v.l15

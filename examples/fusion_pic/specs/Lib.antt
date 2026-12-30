@@ -1,0 +1,43 @@
+-- Relativistic Boris PIC plasma pusher specifications (zero axioms).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from types use Float3
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi)
+
+abbrev pub ValidT : Float → Type 0
+ValidT t = InRange (𝟘 - (4 // 1)) (4 // 1) t
+
+abbrev pub ValidU : Float → Type 0
+ValidU u = InRange (𝟘 - (32 // 1)) (32 // 1) u
+
+abbrev pub ValidE : Float → Type 0
+ValidE e = InRange (𝟘 - (16 // 1)) (16 // 1) e
+
+abbrev pub ValidDt : Float → Type 0
+ValidDt dt = InRange (𝟘 - (1 // 1)) (1 // 1) dt
+
+abbrev pub ValidBox : Float → Type 0
+ValidBox L = InRange (1 // 1) (1024 // 1) L
+
+abbrev pub Vec3Bounded : ℚ → Float3 → Type 0
+Vec3Bounded b v = InRange (𝟘 - b) b v.x × InRange (𝟘 - b) b v.y × InRange (𝟘 - b) b v.z
+
+abbrev pub GammaSqRange : Float → Type 0
+GammaSqRange g2 = InRange 𝟙 (4096 // 1) g2
+
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidU16 : F32x16 → Type 0
+ValidU16 v = All16 ValidU v
+
+abbrev pub GammaSq16 : F32x16 → Type 0
+GammaSq16 v = All16 GammaSqRange v

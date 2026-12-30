@@ -1,0 +1,63 @@
+{
+  "name": "protein_evo",
+  "entry": "main.goose",
+  "sources": ["evo_core.goose", "main.goose"],
+  "check-non-vacuity": true,
+  "spec-mounts": { "ProteinEvoSpec": "specs" },
+  "spec-imports": [
+    "from ProteinEvoSpec use InRange, UnitF32, ValidAct, AllValidAct16, AllUnit16, AllSigEq16",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌//◌, neg",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "file": "evo_core.goose",
+      "func": "evo_sigmoid_pade",
+      "requires-antt": "ValidAct x",
+      "ensures-antt": "UnitF32 result × ((val x ≡ 𝟘) → (val result ≡ (1 // 2)))"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_gate_proj",
+      "requires-antt": "ValidAct x × ValidAct g_logit",
+      "ensures-antt": "ValidAct result × ((val x ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_tri_term",
+      "requires-antt": "ValidAct a × ValidAct b",
+      "ensures-antt": "InRange (neg (256 // 1)) (256 // 1) result × ((val a ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_ln_denom",
+      "requires-antt": "InRange 𝟘 (255 // 1) var_sq × InRange (1 // 4096) 𝟙 eps",
+      "ensures-antt": "InRange (1 // 4096) (256 // 1) result"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_dist_sq",
+      "requires-antt": "ValidAct dx × ValidAct dy × ValidAct dz",
+      "ensures-antt": "InRange 𝟘 (768 // 1) result × ((val dx ≡ 𝟘) → (val dy ≡ 𝟘) → (val dz ≡ 𝟘) → (val result ≡ 𝟘))"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_ipa_logit",
+      "requires-antt": "ValidAct attn_dot × InRange 𝟘 (64 // 1) dist_sq × InRange 𝟘 (4 // 1) gamma",
+      "ensures-antt": "InRange (neg (272 // 1)) (16 // 1) result × ((val dist_sq ≡ 𝟘) → (val result ≡ val attn_dot))"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_res_update",
+      "requires-antt": "ValidAct z × ValidAct delta × UnitF32 gate",
+      "ensures-antt": "InRange (neg (32 // 1)) (32 // 1) result × ((val gate ≡ 𝟘) → (val result ≡ val z))"
+    },
+    {
+      "file": "evo_core.goose",
+      "func": "evo_sigmoid_pade16",
+      "requires-antt": "AllValidAct16 x",
+      "ensures-antt": "AllUnit16 result × AllSigEq16 model.evo_sigmoid_pade x result"
+    }
+  ]
+}

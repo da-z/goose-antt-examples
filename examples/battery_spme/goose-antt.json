@@ -1,0 +1,79 @@
+{
+  "name": "battery_spme",
+  "entry": "main.goose",
+  "sources": ["batt_core.goose"],
+  "spec-mounts": {
+    "BatterySpmeSpec": "specs"
+  },
+  "spec-imports": [
+    "from BatterySpmeSpec use InRange, J0Sq16, ValidCond, ValidElec, ValidElec16, ValidEta, ValidFlux, ValidStoich, ValidStoich16",
+    "from GooseLogic.Floats use f32_neg",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌-◌, ◌*◌, ◌//◌, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "batt_stoich_clamp",
+    "batt_j0_sq",
+    "batt_bv_sinh_poly",
+    "batt_radial_flux",
+    "batt_shell_update",
+    "batt_ocv_poly",
+    "batt_cfl_ok",
+    "batt_j0_sq16"
+  ],
+  "contracts": [
+    {
+      "func": "batt_stoich_clamp",
+      "file": "batt_core.goose",
+      "requires-antt": "InRange (𝟘 - (64 // 1)) (64 // 1) x",
+      "ensures-antt": "ValidStoich result"
+    },
+    {
+      "func": "batt_j0_sq",
+      "file": "batt_core.goose",
+      "requires-antt": "ValidStoich c_s × ValidElec c_e",
+      "ensures-antt": "InRange (1 // 512) (2 // 1) result"
+    },
+    {
+      "func": "batt_bv_sinh_poly",
+      "file": "batt_core.goose",
+      "requires-antt": "ValidEta u",
+      "ensures-antt": "InRange (𝟘 - (16 // 1)) (16 // 1) result × (val (model.batt_bv_sinh_poly (f32_neg u)) ≡ 𝟘 - val result)"
+    },
+    {
+      "func": "batt_radial_flux",
+      "file": "batt_core.goose",
+      "requires-antt": "ValidStoich c_i × ValidStoich c_j × ValidCond area_d",
+      "ensures-antt": "ValidFlux result × (val (model.batt_radial_flux c_j c_i area_d) ≡ 𝟘 - val result)"
+    },
+    {
+      "func": "batt_shell_update",
+      "file": "batt_core.goose",
+      "requires-antt": "ValidStoich c × ValidFlux f_in × ValidFlux f_out × InRange 𝟘 (1 // 2) dt_inv_v",
+      "ensures-antt": "ValidStoich result"
+    },
+    {
+      "func": "batt_ocv_poly",
+      "file": "batt_core.goose",
+      "requires-antt": "ValidStoich x",
+      "ensures-antt": "InRange (3 // 1) (9 // 2) result"
+    },
+    {
+      "func": "batt_cfl_ok",
+      "file": "batt_core.goose",
+      "requires-antt": "InRange 𝟘 (1 // 1) dt × InRange 𝟘 (1 // 1) d_s × InRange 𝟘 (16 // 1) inv_dr2",
+      "ensures-antt": "(result ≡ true) → (val dt * val d_s * val inv_dr2 ≤ 17 // 64)"
+    },
+    {
+      "func": "batt_j0_sq16",
+      "file": "batt_core.goose",
+      "requires-antt": "ValidStoich16 c_s × ValidElec16 c_e",
+      "ensures-antt": "J0Sq16 result × (result.l0 ≡ model.batt_j0_sq c_s.l0 c_e.l0) × (result.l15 ≡ model.batt_j0_sq c_s.l15 c_e.l15)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

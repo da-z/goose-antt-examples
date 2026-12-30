@@ -1,0 +1,58 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, 𝟘, ◌//◌
+
+-- Coordinate difference in [-8, 8]
+abbrev pub ValidDiff : Float → Type 0
+ValidDiff x = F32InRange (neg (8 // 1)) (8 // 1) x
+
+-- Non-negative squared Euclidean cost in [0, 256]
+abbrev pub ValidCost : Float → Type 0
+ValidCost x = F32InRange 𝟘 (256 // 1) x
+
+-- Scaled exponent argument z = cost / eps in [0, 8]
+abbrev pub ValidExpArg : Float → Type 0
+ValidExpArg x = F32InRange 𝟘 (8 // 1) x
+
+-- Strictly positive Gibbs kernel entry in [1/256, 1]
+abbrev pub ValidGibbs : Float → Type 0
+ValidGibbs x = F32InRange (1 // 256) (1 // 1) x
+
+-- Probability marginal mass in [0, 1]
+abbrev pub ValidMarg : Float → Type 0
+ValidMarg x = F32InRange 𝟘 (1 // 1) x
+
+-- Positive floor eps_floor in [1/64, 1]
+abbrev pub ValidFloor : Float → Type 0
+ValidFloor x = F32InRange (1 // 64) (1 // 1) x
+
+-- Non-negative scaling / factor value in [0, 64]
+abbrev pub ValidScale : Float → Type 0
+ValidScale x = F32InRange 𝟘 (64 // 1) x
+
+-- Non-negative accumulator / transport cost in [0, 16384]
+abbrev pub ValidAcc : Float → Type 0
+ValidAcc x = F32InRange 𝟘 (16384 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD Pade Gibbs kernel
+abbrev pub ValidExpArg16 : F32x16 → Type 0
+ValidExpArg16 v =
+    ValidExpArg (v.l0) × ValidExpArg (v.l1)
+  × ValidExpArg (v.l2) × ValidExpArg (v.l3)
+  × ValidExpArg (v.l4) × ValidExpArg (v.l5)
+  × ValidExpArg (v.l6) × ValidExpArg (v.l7)
+  × ValidExpArg (v.l8) × ValidExpArg (v.l9)
+  × ValidExpArg (v.l10) × ValidExpArg (v.l11)
+  × ValidExpArg (v.l12) × ValidExpArg (v.l13)
+  × ValidExpArg (v.l14) × ValidExpArg (v.l15)
+
+abbrev pub ValidGibbs16 : F32x16 → Type 0
+ValidGibbs16 v =
+    ValidGibbs (v.l0) × ValidGibbs (v.l1)
+  × ValidGibbs (v.l2) × ValidGibbs (v.l3)
+  × ValidGibbs (v.l4) × ValidGibbs (v.l5)
+  × ValidGibbs (v.l6) × ValidGibbs (v.l7)
+  × ValidGibbs (v.l8) × ValidGibbs (v.l9)
+  × ValidGibbs (v.l10) × ValidGibbs (v.l11)
+  × ValidGibbs (v.l12) × ValidGibbs (v.l13)
+  × ValidGibbs (v.l14) × ValidGibbs (v.l15)

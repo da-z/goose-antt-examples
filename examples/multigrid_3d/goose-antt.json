@@ -1,0 +1,61 @@
+{
+  "name": "multigrid_3d",
+  "entry": "main.goose",
+  "sources": ["mg_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "Multigrid3dSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from Multigrid3dSpec use ValidField, ValidNbSum, ValidRhs, ValidH2, ValidRes, ValidNormSq, ValidNbSum16, ValidRhs16, ValidOut16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "mg_rbgs_step",
+      "requires-antt": "ValidNbSum u_nb_sum × ValidRhs f_val × ValidH2 h2 × ValidH2 inv6",
+      "ensures-antt": "ValidRes result × (val u_nb_sum ≡ 𝟘 → val f_val ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "mg_residual_7pt",
+      "requires-antt": "ValidField u_c × ValidNbSum u_nb_sum × ValidRhs f_val × ValidH2 h2",
+      "ensures-antt": "ValidRes result × (val u_c ≡ 𝟘 → val u_nb_sum ≡ 𝟘 → val f_val ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "mg_restrict_8pt",
+      "requires-antt": "ValidField r000 × ValidField r001 × ValidField r010 × ValidField r011 × ValidField r100 × ValidField r101 × ValidField r110 × ValidField r111",
+      "ensures-antt": "ValidField result"
+    },
+    {
+      "func": "mg_prolong_add",
+      "requires-antt": "ValidField u_fine × ValidField e_coarse",
+      "ensures-antt": "ValidRes result × (val e_coarse ≡ 𝟘 → val result ≡ val u_fine)"
+    },
+    {
+      "func": "mg_trilin_blend",
+      "requires-antt": "ValidField c0 × ValidField c1",
+      "ensures-antt": "ValidField result"
+    },
+    {
+      "func": "mg_res_sq",
+      "requires-antt": "ValidField r",
+      "ensures-antt": "ValidNormSq result"
+    },
+    {
+      "func": "mg_converged",
+      "requires-antt": "ValidNormSq res_norm_sq × ValidNormSq tol_sq",
+      "ensures-antt": "result ≡ true → val res_norm_sq ≤ val tol_sq"
+    },
+    {
+      "func": "mg_rbgs_step16",
+      "requires-antt": "ValidNbSum16 u_nb_sum × ValidRhs16 f_val × ValidH2 h2 × ValidH2 inv6",
+      "ensures-antt": "ValidOut16 result"
+    }
+  ]
+}

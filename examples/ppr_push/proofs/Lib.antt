@@ -1,0 +1,305 @@
+-- Zero-axiom IEEE 754 binary32 AnTT proofs for `examples/ppr_push`
+-- (Andersen-Chung-Lang Local-Push Personalized PageRank core kernels).
+
+from GooseLogic.Floats use
+    F32x16, Float, IsFinite, binary32, f32_add, f32_div, f32_le, f32_lt, f32_mul, f32_of_nat
+from GooseLogic.Proofs use
+    F32InRange, f32_div_bound, f32_mul_bound, f32_mul_unit, fl_0, fl_1, fl_2, fl_4, fl_half,
+    fl_in_range, in_range32, nonneg_mul_bound
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use add_val, mul_val
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use HasVal, fl, val
+from reals.Rational.Rat use neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use stable
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use PprPushSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Concrete literals and shared helpers
+
+abbrev z32 : Float
+z32 = f32_of_nat 0
+
+abbrev one32 : Float
+one32 = f32_of_nat 1
+
+abbrev two32 : Float
+two32 = f32_of_nat 2
+
+abbrev half32 : Float
+half32 = f32_div one32 two32
+
+lit_0 : HasVal z32 𝟘
+unfolding val
+lit_0 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_1 : HasVal one32 𝟙
+unfolding val
+lit_1 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_2 : HasVal two32 (2 // 1)
+unfolding val
+lit_2 = (tt, ring (reify atom) unfold alike in tt)
+
+lit_in : (c : Float) (v lo hi : ℚ) → HasVal c v → fl binary32 v ≡ v → lo ≤ v → v ≤ hi
+    → F32InRange lo hi c
+lit_in c v lo hi (cf, cv) fv hlo hhi =
+    (cf,
+     lin (cv & hlo) (reify atom) unfold follows in tt,
+     lin (cv & hhi) (reify atom) unfold follows in tt,
+     ap (fl binary32) cv ∙ fv ∙ sym cv)
+
+widen_range : (x : Float) (lo1 hi1 lo2 hi2 : ℚ)
+    → F32InRange lo1 hi1 x → lo2 ≤ lo1 → hi1 ≤ hi2 → F32InRange lo2 hi2 x
+widen_range x lo1 hi1 lo2 hi2 (xf, h0, h1, hfl) hlo hhi =
+    (xf,
+     lin (h0 & hlo) (reify atom) unfold follows in tt,
+     lin (h1 & hhi) (reify atom) unfold follows in tt,
+     hfl)
+
+f32_mul_zero : (x y : Float) → IsFinite x → IsFinite y → val x * val y ≡ 𝟘 → val (f32_mul x y) ≡ 𝟘
+f32_mul_zero x y xf yf heq =
+    let (_, rv) = mul_val binary32 x y xf yf
+        (in_range32 (val x * val y)
+            (lin heq (reify atom) unfold follows in tt)
+            (lin heq (reify atom) unfold follows in tt)) in
+    rv ∙ ap (fl binary32) heq ∙ fl_0
+
+-- ---- 3. `ppr_accum_res` (reused by `ppr_add_prob`, `ppr_power_step`, `ppr_teleport`, `ppr_accum_res16`)
+
+pub ppr_accum_res_proof : needs.ppr_accum_res-goal
+unfolding model.ppr_accum_res
+ppr_accum_res_proof r_v msg (hr, hm) =
+    let hlo : 𝟘 ≤ val r_v + val msg = lin (hr.1 & hm.1) (reify atom) unfold follows in tt in
+    let hhi : val r_v + val msg ≤ (4 // 1) = lin (hr.2 & hm.2) (reify atom) unfold follows in tt in
+    let (rf, rv) = add_val binary32 r_v msg hr.0 hm.0
+        (in_range32 (val r_v + val msg)
+            (lin hlo (reify atom) unfold follows in tt)
+            (lin hhi (reify atom) unfold follows in tt)) in
+    let hres : specs.ValidProbOut (f32_add r_v msg) =
+        fl_in_range (f32_add r_v msg) (val r_v + val msg) 𝟘 (4 // 1) rf rv fl_0 fl_4 hlo hhi in
+    let hle : val r_v ≤ val r_v + val msg = lin hm.1 (reify atom) unfold follows in tt in
+    let hmono : val r_v ≤ val (f32_add r_v msg) =
+        lin (rv & fl_mono binary32 (val r_v) (val r_v + val msg) hle & hr.3)
+            (reify atom) unfold follows in tt in
+    (hres, hmono)
+
+-- ---- 1. `ppr_add_prob`
+
+pub ppr_add_prob_proof : needs.ppr_add_prob-goal
+unfolding model.ppr_add_prob model.ppr_accum_res
+ppr_add_prob_proof p_u alpha r_u (hp, ha, hr) =
+    let prod = f32_mul alpha r_u in
+    let (p0, p1) = nonneg_mul_bound (val alpha) (val r_u) (1 // 2) (2 // 1)
+        (lin ha.1 (reify atom) unfold follows in tt) ha.2 hr.1 hr.2 in
+    let hprod : specs.ValidProb prod =
+        f32_mul_bound alpha r_u 𝟘 (2 // 1) ha.0 hr.0 fl_0 fl_2
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            p0 (lin p1 (reify atom) unfold follows in tt) in
+    let (hres, hmono) = ppr_accum_res_proof p_u prod (hp, hprod) in
+    let hid : val r_u ≡ 𝟘 → val (f32_add p_u prod) ≡ val p_u = λ hr0.
+        let hprod0 = f32_mul_zero alpha r_u ha.0 hr.0
+            (ap (λ z. val alpha * z) hr0 ∙ ring (reify atom) unfold alike in tt) in
+        let e : val p_u + val prod ≡ val p_u =
+            ap (λ z. val p_u + z) hprod0 ∙ ring (reify atom) unfold alike in tt in
+        let (_, rv) = add_val binary32 p_u prod hp.0 hprod.0
+            (in_range32 (val p_u + val prod)
+                (lin (e & hp.1) (reify atom) unfold follows in tt)
+                (lin (e & hp.2) (reify atom) unfold follows in tt)) in
+        rv ∙ ap (fl binary32) e ∙ hp.3 in
+    (hres, hmono, hid)
+
+-- ---- 2. `ppr_push_msg`
+
+pub ppr_push_msg_proof : needs.ppr_push_msg-goal
+unfolding model.ppr_push_msg
+ppr_push_msg_proof r_u one_minus_alpha inv_deg (hr, hd, hi) =
+    let hd_unit : F32InRange 𝟘 𝟙 one_minus_alpha =
+        widen_range one_minus_alpha (1 // 2) 𝟙 𝟘 𝟙 hd
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt) in
+    let t = f32_mul one_minus_alpha r_u in
+    let (t0, t1) = nonneg_mul_bound (val one_minus_alpha) (val r_u) 𝟙 (2 // 1)
+        hd_unit.1 hd_unit.2 hr.1 hr.2 in
+    let ht : specs.ValidProb t =
+        f32_mul_bound one_minus_alpha r_u 𝟘 (2 // 1) hd.0 hr.0 fl_0 fl_2
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+            t0 (lin t1 (reify atom) unfold follows in tt) in
+    let hres : specs.ValidProb (f32_mul t inv_deg) =
+        f32_mul_unit t inv_deg (2 // 1) ht hi fl_2 (lin tt (reify atom) unfold follows in tt) in
+    let hzero : val r_u ≡ 𝟘 → val (f32_mul t inv_deg) ≡ 𝟘 = λ hr0.
+        let ht0 = f32_mul_zero one_minus_alpha r_u hd.0 hr.0
+            (ap (λ z. val one_minus_alpha * z) hr0 ∙ ring (reify atom) unfold alike in tt) in
+        f32_mul_zero t inv_deg ht.0 hi.0
+            (ap (λ z. z * val inv_deg) ht0 ∙ ring (reify atom) unfold alike in tt) in
+    (hres, hzero)
+
+-- ---- 4. `ppr_can_push`
+
+pub ppr_can_push_proof : needs.ppr_can_push-goal
+unfolding model.ppr_can_push
+ppr_can_push_proof r_u thresh _ =
+    elim (f32_le thresh r_u) as (λ b. specs.ValidFlag (cond b one32 z32)) [
+        true ↦ lit_in one32 𝟙 𝟘 𝟙 lit_1 fl_1
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+      | false ↦ lit_in z32 𝟘 𝟘 𝟙 lit_0 fl_0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+    ]
+
+-- ---- 5. `ppr_l1_cert`
+
+pub ppr_l1_cert_proof : needs.ppr_l1_cert-goal
+unfolding model.ppr_l1_cert
+ppr_l1_cert_proof rem_mass hrem =
+    go1 (f32_lt rem_mass z32) refl
+  where
+    go2 : 𝟘 ≤ val rem_mass → (b2 : Bool) → b2 ≡ f32_lt two32 rem_mass
+        → specs.ValidProb (cond b2 two32 rem_mass)
+    go2 _ true _ =
+        lit_in two32 (2 // 1) 𝟘 (2 // 1) lit_2 fl_2
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+    go2 hlo false hc2 =
+        let h_not_lt : ¬ (val two32 < val rem_mass) =
+            λ h. subst T (sym hc2) ((lt_iff two32 rem_mass lit_2.0 hrem.0).1 h) in
+        (hrem.0, hlo,
+         lin (stable _ _ h_not_lt & lit_2.1) (reify atom) unfold follows in tt,
+         hrem.3)
+
+    go1 : (b1 : Bool) → b1 ≡ f32_lt rem_mass z32
+        → specs.ValidProb (cond b1 z32 (cond (f32_lt two32 rem_mass) two32 rem_mass))
+    go1 true _ =
+        lit_in z32 𝟘 𝟘 (2 // 1) lit_0 fl_0
+            (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+    go1 false hc1 =
+        let h_not_lt : ¬ (val rem_mass < val z32) =
+            λ h. subst T (sym hc1) ((lt_iff rem_mass z32 hrem.0 lit_0.0).1 h) in
+        let hlo : 𝟘 ≤ val rem_mass =
+            lin (stable _ _ h_not_lt & lit_0.1) (reify atom) unfold follows in tt in
+        go2 hlo (f32_lt two32 rem_mass) refl
+
+-- ---- 6. `ppr_power_step`
+
+pub ppr_power_step_proof : needs.ppr_power_step-goal
+unfolding model.ppr_power_step model.ppr_accum_res model.ppr_push_msg
+ppr_power_step_proof acc one_minus_alpha src_p inv_deg (hacc, hd, hsrc, hi) =
+    ppr_accum_res_proof acc (model.ppr_push_msg src_p one_minus_alpha inv_deg)
+        (hacc, (ppr_push_msg_proof src_p one_minus_alpha inv_deg (hsrc, hd, hi)).0)
+
+-- ---- 7. `ppr_teleport`
+
+pub ppr_teleport_proof : needs.ppr_teleport-goal
+unfolding model.ppr_teleport model.ppr_accum_res
+ppr_teleport_proof val_in alpha is_seed (hval, ha, _) =
+    elim (f32_lt half32 is_seed) as
+        (λ b. let r = cond b (f32_add val_in alpha) val_in in
+              specs.ValidProbOut r × (val val_in ≤ val r)) [
+        true ↦ ppr_accum_res_proof val_in alpha
+            (hval, widen_range alpha (1 // 16) (1 // 2) 𝟘 (2 // 1) ha
+                (lin tt (reify atom) unfold follows in tt)
+                (lin tt (reify atom) unfold follows in tt))
+      | false ↦
+          (widen_range val_in 𝟘 (2 // 1) 𝟘 (4 // 1) hval
+              (lin tt (reify atom) unfold follows in tt)
+              (lin tt (reify atom) unfold follows in tt),
+           lin tt (reify atom) unfold follows in tt)
+    ]
+
+-- ---- 8. `ppr_accum_res16`
+
+ppr_accum_res_lane : (r_v msg : Float) → specs.ValidProb r_v → specs.ValidProb msg
+    → specs.ValidProbOut (model.ppr_accum_res r_v msg)
+ppr_accum_res_lane r_v msg hr hm = (ppr_accum_res_proof r_v msg (hr, hm)).0
+
+pub ppr_accum_res16_proof : needs.ppr_accum_res16-goal
+unfolding model.ppr_accum_res16 model.ppr_accum_res
+ppr_accum_res16_proof r_v msg
+    ((r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15),
+     (m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15)) =
+    (ppr_accum_res_lane r_v.l0 msg.l0 r0 m0,
+     ppr_accum_res_lane r_v.l1 msg.l1 r1 m1,
+     ppr_accum_res_lane r_v.l2 msg.l2 r2 m2,
+     ppr_accum_res_lane r_v.l3 msg.l3 r3 m3,
+     ppr_accum_res_lane r_v.l4 msg.l4 r4 m4,
+     ppr_accum_res_lane r_v.l5 msg.l5 r5 m5,
+     ppr_accum_res_lane r_v.l6 msg.l6 r6 m6,
+     ppr_accum_res_lane r_v.l7 msg.l7 r7 m7,
+     ppr_accum_res_lane r_v.l8 msg.l8 r8 m8,
+     ppr_accum_res_lane r_v.l9 msg.l9 r9 m9,
+     ppr_accum_res_lane r_v.l10 msg.l10 r10 m10,
+     ppr_accum_res_lane r_v.l11 msg.l11 r11 m11,
+     ppr_accum_res_lane r_v.l12 msg.l12 r12 m12,
+     ppr_accum_res_lane r_v.l13 msg.l13 r13 m13,
+     ppr_accum_res_lane r_v.l14 msg.l14 r14 m14,
+     ppr_accum_res_lane r_v.l15 msg.l15 r15 m15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+zero_in : (lo hi : ℚ) → lo ≤ 𝟘 → 𝟘 ≤ hi → F32InRange lo hi z32
+zero_in lo hi = lit_in z32 𝟘 lo hi lit_0 fl_0
+
+one_in : (lo hi : ℚ) → lo ≤ 𝟙 → 𝟙 ≤ hi → F32InRange lo hi one32
+one_in lo hi = lit_in one32 𝟙 lo hi lit_1 fl_1
+
+prob_0 : specs.ValidProb z32
+prob_0 = zero_in 𝟘 (2 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+unit_0 : F32InRange 𝟘 𝟙 z32
+unit_0 = zero_in 𝟘 𝟙
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+damp_1 : specs.ValidDamp one32
+damp_1 = one_in (1 // 2) 𝟙
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+raw_mass_0 : specs.ValidRawMass z32
+raw_mass_0 = zero_in (neg (2 // 1)) (4 // 1)
+    (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+alpha_half : specs.ValidAlpha half32
+alpha_half =
+    let h = f32_div_bound one32 two32 (1 // 2) (1 // 2) lit_1.0 lit_2.0
+        (lin lit_2.1 (reify atom) unfold follows in tt) fl_half fl_half
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt)
+        (lin (lit_1.1 & lit_2.1) (reify atom) unfold follows in tt) in
+    widen_range half32 (1 // 2) (1 // 2) (1 // 16) (1 // 2) h
+        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
+
+abbrev z32x16 : F32x16
+z32x16 = record {
+    l0 = z32; l1 = z32; l2 = z32; l3 = z32;
+    l4 = z32; l5 = z32; l6 = z32; l7 = z32;
+    l8 = z32; l9 = z32; l10 = z32; l11 = z32;
+    l12 = z32; l13 = z32; l14 = z32; l15 = z32
+}
+
+prob16_0 : specs.ValidProb16 z32x16
+prob16_0 = (prob_0, prob_0, prob_0, prob_0, prob_0, prob_0, prob_0, prob_0,
+            prob_0, prob_0, prob_0, prob_0, prob_0, prob_0, prob_0, prob_0)
+
+-- ---- Verification seal
+
+pub verified : needs.AllVerified
+verified = record {
+    ppr_add_prob_ok = ppr_add_prob_proof;
+    ppr_add_prob_inhabited = (z32, half32, z32, (prob_0, alpha_half, prob_0));
+    ppr_push_msg_ok = ppr_push_msg_proof;
+    ppr_push_msg_inhabited = (z32, one32, z32, (prob_0, damp_1, unit_0));
+    ppr_accum_res_ok = ppr_accum_res_proof;
+    ppr_accum_res_inhabited = (z32, z32, (prob_0, prob_0));
+    ppr_can_push_ok = ppr_can_push_proof;
+    ppr_can_push_inhabited = (z32, z32, (prob_0, unit_0));
+    ppr_l1_cert_ok = ppr_l1_cert_proof;
+    ppr_l1_cert_inhabited = (z32, raw_mass_0);
+    ppr_power_step_ok = ppr_power_step_proof;
+    ppr_power_step_inhabited = (z32, one32, z32, z32, (prob_0, damp_1, prob_0, unit_0));
+    ppr_teleport_ok = ppr_teleport_proof;
+    ppr_teleport_inhabited = (z32, half32, z32, (prob_0, alpha_half, unit_0));
+    ppr_accum_res16_ok = ppr_accum_res16_proof;
+    ppr_accum_res16_inhabited = (z32x16, z32x16, (prob16_0, prob16_0))
+}

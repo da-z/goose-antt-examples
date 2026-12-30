@@ -1,0 +1,77 @@
+{
+  "name": "edt_3d",
+  "entry": "main.goose",
+  "sources": ["edt_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": false,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "Edt3dSpec": "specs"
+  },
+  "spec-imports": [
+    "from Edt3dSpec use InI32Range, ValidCoord, ValidLinDist, ValidSqDist, ValidParabVal, ValidFlag, ValidRawDist, ValidLinDist16, ValidSqDist16",
+    "from RattleIntegers.Integer use pos, ◌≤ℤ◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "model-fns": [
+    "edt_sq_eval",
+    "edt_parabola_val",
+    "edt_cross_pop",
+    "edt_advance_check",
+    "edt_step_dist",
+    "edt_min_sq",
+    "edt_clamp_inf",
+    "edt_min_sq16"
+  ],
+  "contracts": [
+    {
+      "file": "edt_core.goose",
+      "func": "edt_sq_eval",
+      "requires-antt": "ValidSqDist f_q × ValidCoord q × ValidCoord p",
+      "ensures-antt": "ValidParabVal result × (f_q ≤ℤ result) × (p ≡ q → result ≡ f_q)"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_parabola_val",
+      "requires-antt": "ValidSqDist f_q × ValidCoord q",
+      "ensures-antt": "ValidParabVal result × (f_q ≤ℤ result)"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_cross_pop",
+      "requires-antt": "ValidParabVal val_q × ValidParabVal val_vk × ValidParabVal val_vp × ValidCoord q × ValidCoord vk × ValidCoord vp",
+      "ensures-antt": "ValidFlag result"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_advance_check",
+      "requires-antt": "ValidSqDist f_k × ValidCoord vk × ValidSqDist f_next × ValidCoord v_next × ValidCoord p",
+      "ensures-antt": "ValidFlag result"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_step_dist",
+      "requires-antt": "ValidLinDist prev × ValidFlag is_seed",
+      "ensures-antt": "ValidLinDist result × (is_seed ≡ pos 1 → result ≡ pos 0)"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_min_sq",
+      "requires-antt": "ValidLinDist d_left × ValidLinDist d_right",
+      "ensures-antt": "ValidSqDist result × (d_left ≡ pos 0 → result ≡ pos 0) × (d_right ≡ pos 0 → result ≡ pos 0)"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_clamp_inf",
+      "requires-antt": "ValidRawDist d",
+      "ensures-antt": "ValidSqDist result × (result ≤ℤ d)"
+    },
+    {
+      "file": "edt_core.goose",
+      "func": "edt_min_sq16",
+      "requires-antt": "ValidLinDist16 dl × ValidLinDist16 dr",
+      "ensures-antt": "ValidSqDist16 result"
+    }
+  ]
+}

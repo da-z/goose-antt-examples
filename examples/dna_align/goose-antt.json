@@ -1,0 +1,119 @@
+{
+  "name": "dna_align",
+  "entry": "main.goose",
+  "sources": [
+    "dna_core.goose"
+  ],
+  "spec-mounts": {
+    "DnaSpecs": "specs"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "use-floats": false,
+  "spec-imports": [
+    "use DnaSpecs as specs",
+    "from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌",
+    "from RattleIntegers.Integer use negsuc, pos, ◌+ℤ◌, ◌≤ℤ◌",
+    "from GooseLogic.Words use InI16, InU64, band_u64, two63",
+    "from GooseLogic.Vectors use InU8x64, InU64x8",
+    "from native.Bits use test_bit",
+    "from native.List use get_or, length",
+    "from std.Bool use false",
+    "from std.Path use ◌≡◌"
+  ],
+  "contracts": [
+    {
+      "func": "dna_comp_2bit",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.IsBase b",
+      "ensures-antt": "(result ≡ specs.comp_base b) × specs.IsBase result × (model.dna_comp_2bit result ≡ b)",
+      "level": 0
+    },
+    {
+      "func": "dna_revcomp",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.AllBases seq × (length seq < two63)",
+      "ensures-antt": "(length result ≡ length seq) × ((i : ℕ) → i < length seq → get_or result i 0 ≡ specs.comp_base (get_or seq (length seq - 1 - i) 0)) × ((i : ℕ) → i < length seq → get_or (model.dna_revcomp result) i 0 ≡ get_or seq i 0)",
+      "level": 0
+    },
+    {
+      "func": "gc_count",
+      "file": "dna_core.goose",
+      "requires-antt": "length seq < 1000000000",
+      "ensures-antt": "(result ≡ specs.gc_count seq) × (result ≤ length seq)",
+      "level": 0
+    },
+    {
+      "func": "sat_add_i16_checked",
+      "file": "dna_core.goose",
+      "requires-antt": "InI16 a × InI16 b",
+      "ensures-antt": "InI16 result.0 × ((result.1 ≡ false) → result.0 ≡ a +ℤ b)",
+      "level": 0
+    },
+    {
+      "func": "sw_cell_scalar",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.SafeSWScore diag × specs.SafeSWScore up × specs.SafeSWScore left × specs.SafeSWParams match_s mismatch_s gap",
+      "ensures-antt": "specs.LaneSWOk diag up left q t match_s mismatch_s gap result",
+      "level": 0
+    },
+    {
+      "func": "sw_cell_u8_fast",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.SafeSW8Cell diag up left match_s mismatch_pen gap",
+      "ensures-antt": "specs.LaneSW8Ok diag up left q t match_s mismatch_pen gap result",
+      "level": 0
+    },
+    {
+      "func": "sw_step64_u8",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.SafeSW8Diag diag match_s × InU8x64 up × InU8x64 left × (match_s + mismatch_pen < 256) × (gap < 256)",
+      "ensures-antt": "specs.All64SW8Ok diag up left q t match_s mismatch_pen gap result",
+      "level": 0
+    },
+    {
+      "func": "sw_step32_i16",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.SafeSWVec32 diag × specs.SafeSWVec32 up × specs.SafeSWVec32 left × specs.SafeSWParams match_s mismatch_s gap",
+      "ensures-antt": "specs.All32SW16Ok diag up left q t match_s mismatch_s gap result",
+      "level": 0
+    },
+    {
+      "func": "myers_step64",
+      "file": "dna_core.goose",
+      "requires-antt": "band_u64 pv mv ≡ 0",
+      "ensures-antt": "(band_u64 result.2 result.3 ≡ 0) × (band_u64 result.0 result.1 ≡ 0) × ((i : ℕ) → i < 64 → specs.MyersLevRow pv mv eq result.0 result.1 result.2 result.3 i)",
+      "level": 0
+    },
+    {
+      "func": "myers_score_delta",
+      "file": "dna_core.goose",
+      "requires-antt": "⊤",
+      "ensures-antt": "(negsuc 0 ≤ℤ result) × (result ≤ℤ pos 1) × ((k : ℕ) → k < 64 → last_bit ≡ 2 ^ k → result ≡ specs.bool_delta (test_bit ph k) (test_bit mh k))",
+      "level": 0
+    },
+    {
+      "func": "myers_eq_select",
+      "file": "dna_core.goose",
+      "requires-antt": "InU64 p0 × InU64 p1 × InU64 p2 × InU64 p3",
+      "ensures-antt": "result ≡ specs.eq_select_spec p0 p1 p2 p3 w0 w1",
+      "level": 0
+    },
+    {
+      "func": "myers_eq_select8",
+      "file": "dna_core.goose",
+      "requires-antt": "InU64x8 p0 × InU64x8 p1 × InU64x8 p2 × InU64x8 p3",
+      "ensures-antt": "specs.All8EqSelectOk p0 p1 p2 p3 w0 w1 result",
+      "level": 0
+    },
+    {
+      "func": "myers_advance8",
+      "file": "dna_core.goose",
+      "requires-antt": "specs.All8Disjoint st.pv st.mv",
+      "ensures-antt": "specs.All8MyersAdvanceOk st.pv st.mv st.score eq result.pv result.mv result.score",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

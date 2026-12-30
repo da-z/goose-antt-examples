@@ -1,0 +1,1235 @@
+-- Zero-axiom AnTT proofs for `examples/dna_align`:
+-- 1. 2-bit DNA complement involution (`comp(comp(b)) == b`)
+-- 2. Parallel `dna_revcomp` involution on every valid DNA sequence
+-- 3. `gc_count` fold equivalence & upper bound
+-- 4. `sat_add_i16_checked` exact range & overflow-flag soundness
+-- 5. Scalar, 64-wide `u8[64]`, and 32-wide `i16[32]` Smith-Waterman DP equivalence & overflow freedom
+-- 6. Myers (1999) Theorem 1: 64-row Levenshtein DP equivalence & inductive `pv & mv == 0` disjointness
+-- 7. `myers_score_delta`: `[-1, +1]` bounds & exact `bool_delta (test_bit ph k) (test_bit mh k)` at `2^k`
+-- 8. 8-wide AVX-512 `u64[8]` branchless Peq selector & 512-cell Myers advance with exact row-63 score update
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIntegers.Integer use
+    difference, eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from GooseLogic.Slices use get_or-tabulate, length-tabulate, slice_get_u, tabulate
+from GooseLogic.Words use
+    InI16, InI32, InU8, InU64, add_i16_wrap, add_i32_wrap, add_u8_wrap, add_u32_wrap,
+    add_u64_wrap, band_u64, bnot_u64, bor_u64, bxor_u64, int_max, int_to_u64_wrap,
+    nat_max, shl_u64, shr_u64, sub_i16_wrap, sub_i32_wrap, sub_i64_wrap, sub_u8_wrap,
+    sub_u64_wrap, two8, two32, two63, two64, wrap_i16, wrap_i16_id, wrap_i32, wrap_i32_id,
+    wrap_i64, wrap_i64_id
+from native.Bits use
+    bit_and-bit_not-add, bit_and-bit_or_distrib_right, bit_and-eq-zero,
+    bit_and-le_left, bit_and-mod-two-pow, bit_and-mul-two-pow, bit_and_self,
+    bit_and_step, bit_and-two-pow, bit_and-two-pow-sub-one, bit_and-zero, bit_and_assoc, bit_and_comm,
+    bit_not, bit_not-bit_or, bit_not-lt-two-pow, bit_not_of_lt, bit_or-lt-two-pow,
+    bit_or-zero, bit_or_comm, bit_xor-lt-two-pow, one-test_bit, test_bit,
+    test_bit-bit_and, test_bit-bit_not, test_bit-bit_or, test_bit-bit_xor,
+    test_bit-div-two-pow, test_bit-mod-two-pow, test_bit-mul-two, test_bit-suc, test_bit-zero,
+    two-pow-lt-two-pow, two-pow-pos, zero-test_bit
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb, leb-eq-false_iff, leb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use get_or, length
+from native.Nat use mod-eq_of_lt, mod-lt, zero-lt-suc
+from std.Bool use Bool, beq, cond, false, not, true, true≢false, ◌&&◌, ◌||◌
+from std.List use List, [], foldl, ◌∷◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+use DnaSpecs as specs
+use model as model
+use needs as needs
+
+-- ---- Integer order & difference helpers over ℤ
+
+z_lt_of_ltb_true : (x y : ℤ) → ltb_ℤ x y ≡ true → x <ℤ y
+z_lt_of_ltb_true x y e = record { by_parts = (ltb-eq-true_iff _ _).0 e }
+
+z_le_of_ltb_false : (x y : ℤ) → ltb_ℤ x y ≡ false → y ≤ℤ x
+z_le_of_ltb_false x y e = record { by_parts = (ltb-eq-false_iff _ _).0 e }
+
+z_le_refl : (x : ℤ) → x ≤ℤ x
+z_le_refl x = record { by_parts = omega }
+
+z_le_trans : (x y z : ℤ) → x ≤ℤ y → y ≤ℤ z → x ≤ℤ z
+z_le_trans x y z h1 h2 = record { by_parts = omega only (h1.by_parts, h2.by_parts) }
+
+int_max_left_le : (a b : ℤ) → a ≤ℤ int_max a b
+int_max_left_le a b = go (ltb_ℤ a b) refl
+  where
+    go : (c : Bool) → c ≡ ltb_ℤ a b → a ≤ℤ cond c b a
+    go true e = record { by_parts = omega only (z_lt_of_ltb_true a b (sym e)).by_parts }
+    go false _ = z_le_refl a
+
+int_max_le_bound : (a b hi : ℤ) → a ≤ℤ hi → b ≤ℤ hi → int_max a b ≤ℤ hi
+int_max_le_bound a b hi ha hb = go (ltb_ℤ a b) refl
+  where
+    go : (c : Bool) → c ≡ ltb_ℤ a b → cond c b a ≤ℤ hi
+    go true _ = hb
+    go false _ = ha
+
+diff_eq_pos : (a b : ℕ) → b ≤ a → difference a b ≡ pos (a - b)
+diff_eq_pos a b h = rw ((leb-eq-true_iff b a).1 h) refl
+
+pos_sub_eq_diff : (a b : ℕ) → pos a -ℤ pos b ≡ difference a b
+pos_sub_eq_diff a zero = ap pos omega ∙ sym (diff_eq_pos a 0 omega)
+pos_sub_eq_diff a (suc _) = refl
+
+diff_in_bounds :
+    (a b lo hi : ℕ) → a ≤ hi → b ≤ lo
+    → (negsuc lo ≤ℤ difference a b) × (difference a b ≤ℤ pos hi)
+diff_in_bounds a b lo hi ha hb = go (leb b a) refl
+  where
+    go : (c : Bool) → c ≡ leb b a
+        → (negsuc lo ≤ℤ cond c (pos (a - b)) (negsuc (b - suc a)))
+          × (cond c (pos (a - b)) (negsuc (b - suc a)) ≤ℤ pos hi)
+    go true _ = (record { by_parts = omega }, record { by_parts = omega only ha })
+    go false _ = (record { by_parts = omega only hb }, record { by_parts = omega })
+
+diff_in_i32 : (a b : ℕ) → a < 32768 → b ≤ 32768 → InI32 (difference a b)
+diff_in_i32 a b ha hb =
+    let (hlo, hhi) = diff_in_bounds a b 32768 32768 (omega only ha) hb in
+    (z_le_trans (negsuc 2147483647) (negsuc 32768) _ (record { by_parts = omega }) hlo,
+     record { by_parts = omega only hhi.by_parts })
+
+i16_sum_in_i32 : (a b : ℤ) → InI16 a → InI16 b → InI32 (a +ℤ b)
+i16_sum_in_i32 (pos m) (pos n) (_, ah) (_, bh) =
+    (record { by_parts = omega }, record { by_parts = omega only (ah.by_parts, bh.by_parts) })
+i16_sum_in_i32 (pos m) (negsuc n) (_, ah) (bl, _) =
+    diff_in_i32 m (suc n) (omega only ah.by_parts) (omega only bl.by_parts)
+i16_sum_in_i32 (negsuc m) (pos n) (al, _) (_, bh) =
+    diff_in_i32 n (suc m) (omega only bh.by_parts) (omega only al.by_parts)
+i16_sum_in_i32 (negsuc m) (negsuc n) (al, _) (bl, _) =
+    (record { by_parts = omega only (al.by_parts, bl.by_parts) }, record { by_parts = omega })
+
+-- ---- 1. 2-bit DNA complement involution
+
+pub dna_comp_2bit_proof : needs.dna_comp_2bit-goal
+unfolding model.dna_comp_2bit
+dna_comp_2bit_proof zero _ = (refl, omega, refl)
+dna_comp_2bit_proof (suc zero) _ = (refl, omega, refl)
+dna_comp_2bit_proof (suc (suc zero)) _ = (refl, omega, refl)
+dna_comp_2bit_proof (suc (suc (suc zero))) _ = (refl, omega, refl)
+dna_comp_2bit_proof (suc (suc (suc (suc _)))) h = absurd omega
+
+-- ---- 2. Parallel reverse-complement involution
+
+sub_pos_i64 : (a b : ℕ) → b ≤ a → a < two63 → sub_i64_wrap (pos a) (pos b) ≡ pos (a - b)
+sub_pos_i64 a b hba ha =
+    ap wrap_i64 (pos_sub_eq_diff a b ∙ diff_eq_pos a b hba)
+    ∙ wrap_i64_id (pos (a - b)) (record { by_parts = omega }, record { by_parts = omega only ha })
+
+pub dna_revcomp_proof : needs.dna_revcomp-goal
+unfolding model.dna_revcomp
+dna_revcomp_proof seq (hbases, hlen) =
+    let n = length seq in
+    let hmod : n % two64 ≡ n = mod-eq_of_lt (omega only hlen) in
+    let step = λ (xs : List ℕ) (i : ℤ).
+        model.dna_comp_2bit (slice_get_u xs (sub_i64_wrap (sub_i64_wrap (pos (length xs)) (pos 1)) i)) in
+    let rev = model.dna_revcomp seq in
+    let body_eq : rev ≡ tabulate n (step seq) = ap (λ m. tabulate m (step seq)) hmod in
+    let len_eq : length rev ≡ n = ap length body_eq ∙ length-tabulate n (step seq) in
+    let rev_at : (i : ℕ) → i < n → get_or rev i 0 ≡ specs.comp_base (get_or seq (n - 1 - i) 0) =
+        λ i hi.
+          let h1 : sub_i64_wrap (pos n) (pos 1) ≡ pos (n - 1) = sub_pos_i64 n 1 (omega only hi) hlen in
+          let h2 : sub_i64_wrap (pos (n - 1)) (pos i) ≡ pos (n - 1 - i) =
+              sub_pos_i64 (n - 1) i (omega only hi) (omega only (hi, hlen)) in
+          let hidx : int_to_u64_wrap (sub_i64_wrap (sub_i64_wrap (pos n) (pos 1)) (pos i)) ≡ n - 1 - i =
+              ap (λ x. int_to_u64_wrap (sub_i64_wrap x (pos i))) h1
+              ∙ ap int_to_u64_wrap h2
+              ∙ mod-eq_of_lt (omega only (hi, hlen)) in
+          let hbase : specs.IsBase (get_or seq (n - 1 - i) 0) = hbases (n - 1 - i) (omega only hi) in
+          ap (λ xs. get_or xs i 0) body_eq
+          ∙ get_or-tabulate n i (step seq) 0 hi
+          ∙ ap (λ k. model.dna_comp_2bit (get_or seq k 0)) hidx
+          ∙ (dna_comp_2bit_proof (get_or seq (n - 1 - i) 0) hbase).0 in
+    let invol : (i : ℕ) → i < n → get_or (model.dna_revcomp rev) i 0 ≡ get_or seq i 0 =
+        λ i hi.
+          let hi_rev : i < length rev = subst (λ m. i < m) (sym len_eq) hi in
+          let hlen_rev : length rev < two63 = subst (λ m. m < two63) (sym len_eq) hlen in
+          let hmod2 : length rev % two64 ≡ length rev = mod-eq_of_lt (omega only hlen_rev) in
+          let body2 : model.dna_revcomp rev ≡ tabulate (length rev) (step rev) =
+              ap (λ m. tabulate m (step rev)) hmod2 in
+          let j = length rev - 1 - i in
+          let hj_eq : j ≡ n - 1 - i = ap (λ m. m - 1 - i) len_eq in
+          let hj_lt : j < n = subst (λ k. k < n) (sym hj_eq) (omega only hi) in
+          let h1 : sub_i64_wrap (pos (length rev)) (pos 1) ≡ pos (length rev - 1) =
+              sub_pos_i64 (length rev) 1 (omega only hi_rev) hlen_rev in
+          let h2 : sub_i64_wrap (pos (length rev - 1)) (pos i) ≡ pos j =
+              sub_pos_i64 (length rev - 1) i (omega only hi_rev) (omega only (hi_rev, hlen_rev)) in
+          let hidx : int_to_u64_wrap (sub_i64_wrap (sub_i64_wrap (pos (length rev)) (pos 1)) (pos i)) ≡ j =
+              ap (λ x. int_to_u64_wrap (sub_i64_wrap x (pos i))) h1
+              ∙ ap int_to_u64_wrap h2
+              ∙ mod-eq_of_lt (omega only (hi_rev, hlen_rev)) in
+          let hmirror : n - 1 - j ≡ i = ap (λ k. n - 1 - k) hj_eq ∙ omega only hi in
+          let hbase_i : specs.IsBase (get_or seq i 0) = hbases i hi in
+          let e_rev_j : get_or rev j 0 ≡ specs.comp_base (get_or seq i 0) =
+              rev_at j hj_lt ∙ ap (λ k. specs.comp_base (get_or seq k 0)) hmirror in
+          ap (λ xs. get_or xs i 0) body2
+          ∙ get_or-tabulate (length rev) i (step rev) 0 hi_rev
+          ∙ ap (λ k. model.dna_comp_2bit (get_or rev k 0)) hidx
+          ∙ ap model.dna_comp_2bit e_rev_j
+          ∙ (dna_comp_2bit_proof (specs.comp_base (get_or seq i 0)) (omega only hbase_i)).0
+          ∙ omega only hbase_i in
+    (len_eq, rev_at, invol)
+
+-- ---- 3. GC base counter fold equivalence & upper bound
+
+abbrev gc_step : ℕ → ℕ → ℕ
+gc_step cnt b = cond ((eqb b 1) || (eqb b 2)) (add_u32_wrap cnt 1) cnt
+
+gc_fold_eq :
+    (xs : List ℕ) → (acc : ℕ)
+    → acc + length xs < two32
+    → (foldl gc_step acc xs ≡ acc + specs.gc_count xs) × (specs.gc_count xs ≤ length xs)
+unfolding specs.gc_count
+gc_fold_eq [] acc _ = (omega, omega)
+gc_fold_eq (b ∷ rest) acc h =
+    go ((eqb b 1) || (eqb b 2)) refl
+      (gc_fold_eq rest (suc acc) (omega only h))
+      (gc_fold_eq rest acc (omega only h))
+  where
+    go : (c : Bool) → c ≡ ((eqb b 1) || (eqb b 2))
+        → (foldl gc_step (suc acc) rest ≡ suc acc + specs.gc_count rest) × (specs.gc_count rest ≤ length rest)
+        → (foldl gc_step acc rest ≡ acc + specs.gc_count rest) × (specs.gc_count rest ≤ length rest)
+        → (foldl gc_step (cond c (add_u32_wrap acc 1) acc) rest ≡ acc + cond c (suc (specs.gc_count rest)) (specs.gc_count rest))
+          × (cond c (suc (specs.gc_count rest)) (specs.gc_count rest) ≤ suc (length rest))
+    go true _ (ih_t, hb_t) _ =
+        let m1 : add_u32_wrap acc 1 ≡ suc acc = mod-eq_of_lt {n = acc + 1} {m = two32} (omega only h) ∙ omega in
+        (ap (λ x. foldl gc_step x rest) m1 ∙ ih_t ∙ omega, omega only hb_t)
+    go false _ _ (ih_f, hb_f) = (ih_f, omega only hb_f)
+
+pub gc_count_proof : needs.gc_count-goal
+unfolding model.gc_count
+gc_count_proof seq hlen =
+    let (heq, hle) = gc_fold_eq seq 0 (omega only hlen) in
+    (heq ∙ omega, subst (λ x. x ≤ length seq) (sym (heq ∙ omega)) hle)
+
+-- ---- 4. Saturating i16 addition with exact overflow flag soundness
+
+in_i16_from_bounds : (z : ℤ) → negsuc 32767 ≤ℤ z → z ≤ℤ pos 32767 → InI16 z
+in_i16_from_bounds (pos m) _ hhi = (record { by_parts = omega }, record { by_parts = omega only hhi.by_parts })
+in_i16_from_bounds (negsuc m) hlo _ = (record { by_parts = omega only hlo.by_parts }, record { by_parts = omega })
+
+pub sat_add_i16_checked_proof : needs.sat_add_i16_checked-goal
+unfolding model.sat_add_i16_checked
+sat_add_i16_checked_proof a b (ha, hb) =
+    let s_eq : add_i32_wrap a b ≡ a +ℤ b = wrap_i32_id (a +ℤ b) (i16_sum_in_i32 a b ha hb) in
+    go1 (add_i32_wrap a b) s_eq (ltb_ℤ (pos 32767) (add_i32_wrap a b)) refl
+  where
+    false_absurd : true ≡ false → ⊥
+    false_absurd h = subst (λ c. cond c Unit ⊥) h tt
+    go2 : (s : ℤ) → s ≡ a +ℤ b → (c2 : Bool) → c2 ≡ ltb_ℤ s (negsuc 32767) → s ≤ℤ pos 32767
+        → let res : ℤ × Bool = cond c2 (negsuc 32767, true) (wrap_i16 s, false) in
+          InI16 res.0 × ((res.1 ≡ false) → res.0 ≡ a +ℤ b)
+    go2 s hs true _ _ =
+        ((record { by_parts = omega }, record { by_parts = omega }), λ hf. absurd (false_absurd hf))
+    go2 s hs false e2 hhi =
+        let hlo : negsuc 32767 ≤ℤ s = z_le_of_ltb_false s (negsuc 32767) (sym e2) in
+        let hin : InI16 s = in_i16_from_bounds s hlo hhi in
+        let hw : wrap_i16 s ≡ s = wrap_i16_id s hin in
+        (subst (λ z. InI16 z) (sym hw) hin, λ _. hw ∙ hs)
+    go1 : (s : ℤ) → s ≡ a +ℤ b → (c1 : Bool) → c1 ≡ ltb_ℤ (pos 32767) s
+        → let res : ℤ × Bool = cond c1 (pos 32767, true) (cond (ltb_ℤ s (negsuc 32767)) (negsuc 32767, true) (wrap_i16 s, false)) in
+          InI16 res.0 × ((res.1 ≡ false) → res.0 ≡ a +ℤ b)
+    go1 s hs true _ =
+        ((record { by_parts = omega }, record { by_parts = omega }), λ hf. absurd (false_absurd hf))
+    go1 s hs false e1 =
+        let hhi : s ≤ℤ pos 32767 = z_le_of_ltb_false (pos 32767) s (sym e1) in
+        go2 s hs (ltb_ℤ s (negsuc 32767)) refl hhi
+
+-- ---- 5. Scalar & 16-wide SIMD Smith-Waterman DP cell proof
+
+safe_add_i16_eq : (d s : ℤ) → specs.SafeSWScore d → (negsuc 999 ≤ℤ s) → (s ≤ℤ pos 1000) → add_i16_wrap d s ≡ d +ℤ s
+safe_add_i16_eq (pos m) (pos n) (_, hdh) _ hsh =
+    wrap_i16_id (pos m +ℤ pos n) (record { by_parts = omega }, record { by_parts = omega only (hdh.by_parts, hsh.by_parts) })
+safe_add_i16_eq (pos m) (negsuc n) (_, hdh) hsl _ =
+    let (hlo, hhi) = diff_in_bounds m (suc n) 1000 30000 (omega only hdh.by_parts) (omega only hsl.by_parts) in
+    wrap_i16_id (difference m (suc n))
+      (z_le_trans (negsuc 32767) (negsuc 1000) _ (record { by_parts = omega }) hlo,
+       record { by_parts = omega only hhi.by_parts })
+safe_add_i16_eq (negsuc m) _ (hdl, _) _ _ = absurd (omega only hdl.by_parts)
+
+safe_sub_i16_eq : (u g : ℤ) → specs.SafeSWScore u → (pos 1 ≤ℤ g) → (g ≤ℤ pos 1000) → sub_i16_wrap u g ≡ u -ℤ g
+safe_sub_i16_eq (pos m) (pos n) (_, huh) _ hgh =
+    let (hlo, hhi) = diff_in_bounds m n 1000 30000 (omega only huh.by_parts) (omega only hgh.by_parts) in
+    let e = pos_sub_eq_diff m n in
+    ap wrap_i16 e
+    ∙ wrap_i16_id (difference m n)
+        (z_le_trans (negsuc 32767) (negsuc 1000) _ (record { by_parts = omega }) hlo,
+         record { by_parts = omega only hhi.by_parts })
+    ∙ sym e
+safe_sub_i16_eq (pos m) (negsuc n) _ hgl _ = absurd (omega only hgl.by_parts)
+safe_sub_i16_eq (negsuc m) _ (hul, _) _ _ = absurd (omega only hul.by_parts)
+
+safe_add_le : (d s : ℤ) → specs.SafeSWScore d → (s ≤ℤ pos 1000) → (d +ℤ s) ≤ℤ pos 31000
+safe_add_le (pos m) (pos n) (_, hdh) hsh = record { by_parts = omega only (hdh.by_parts, hsh.by_parts) }
+safe_add_le (pos m) (negsuc n) (_, hdh) _ =
+    (diff_in_bounds m (suc n) (suc n) 31000 (omega only hdh.by_parts) omega).1
+safe_add_le (negsuc m) _ (hdl, _) _ = absurd (omega only hdl.by_parts)
+
+safe_sub_le : (u g : ℤ) → specs.SafeSWScore u → (pos 1 ≤ℤ g) → (u -ℤ g) ≤ℤ pos 31000
+safe_sub_le (pos m) (pos n) (_, huh) _ =
+    subst (λ z. z ≤ℤ pos 31000) (sym (pos_sub_eq_diff m n))
+      (diff_in_bounds m n n 31000 (omega only huh.by_parts) omega).1
+safe_sub_le (pos m) (negsuc n) _ hgl = absurd (omega only hgl.by_parts)
+safe_sub_le (negsuc m) _ (hul, _) _ = absurd (omega only hul.by_parts)
+
+sw_lane_ok :
+    (d u l : ℤ) → (q t : ℕ) → (ms mm g : ℤ)
+    → specs.SafeSWScore d → specs.SafeSWScore u → specs.SafeSWScore l
+    → specs.SafeSWParams ms mm g
+    → let sub = cond (eqb q t) ms mm in
+      let out = int_max (pos 0) (int_max (add_i16_wrap d sub) (int_max (sub_i16_wrap u g) (sub_i16_wrap l g))) in
+      specs.LaneSWOk d u l q t ms mm g out
+sw_lane_ok d u l q t ms mm g hd hu hl (hms0, hms1, hmm0, hmm1, hg0, hg1) =
+    let sub = cond (eqb q t) ms mm in
+    let sub_lo : negsuc 999 ≤ℤ sub = go_lo (eqb q t) in
+    let sub_hi : sub ≤ℤ pos 1000 = go_hi (eqb q t) in
+    let ed : add_i16_wrap d sub ≡ d +ℤ sub = safe_add_i16_eq d sub hd sub_lo sub_hi in
+    let eu : sub_i16_wrap u g ≡ u -ℤ g = safe_sub_i16_eq u g hu hg0 hg1 in
+    let el : sub_i16_wrap l g ≡ l -ℤ g = safe_sub_i16_eq l g hl hg0 hg1 in
+    let inner = int_max (d +ℤ sub) (int_max (u -ℤ g) (l -ℤ g)) in
+    let eq_spec = ap (int_max (pos 0)) (ap₂ int_max ed (ap₂ int_max eu el)) in
+    let nonneg : pos 0 ≤ℤ specs.sw_cell d u l q t ms mm g = int_max_left_le (pos 0) inner in
+    let ub : specs.sw_cell d u l q t ms mm g ≤ℤ pos 31000 =
+        int_max_le_bound (pos 0) inner (pos 31000) (record { by_parts = omega })
+          (int_max_le_bound (d +ℤ sub) (int_max (u -ℤ g) (l -ℤ g)) (pos 31000) (safe_add_le d sub hd sub_hi)
+            (int_max_le_bound (u -ℤ g) (l -ℤ g) (pos 31000) (safe_sub_le u g hu hg0) (safe_sub_le l g hl hg0))) in
+    let hin_spec : InI16 (specs.sw_cell d u l q t ms mm g) =
+        in_i16_from_bounds (specs.sw_cell d u l q t ms mm g)
+          (z_le_trans (negsuc 32767) (pos 0) _ (record { by_parts = omega }) nonneg)
+          (z_le_trans _ (pos 31000) (pos 32767) ub (record { by_parts = omega })) in
+    (eq_spec,
+     subst (λ z. pos 0 ≤ℤ z) (sym eq_spec) nonneg,
+     subst (λ z. InI16 z) (sym eq_spec) hin_spec)
+  where
+    go_lo : (c : Bool) → negsuc 999 ≤ℤ cond c ms mm
+    go_lo true = z_le_trans (negsuc 999) (pos 0) ms (record { by_parts = omega }) hms0
+    go_lo false = hmm0
+    go_hi : (c : Bool) → cond c ms mm ≤ℤ pos 1000
+    go_hi true = hms1
+    go_hi false = z_le_trans mm (pos 0) (pos 1000) hmm1 (record { by_parts = omega })
+
+sw_lane16z_ok :
+    (d u l q t ms mm g : ℤ)
+    → specs.SafeSWScore d → specs.SafeSWScore u → specs.SafeSWScore l
+    → specs.SafeSWParams ms mm g
+    → let sub = cond (eqb_ℤ q t) ms mm in
+      let out = int_max (pos 0) (int_max (add_i16_wrap d sub) (int_max (sub_i16_wrap u g) (sub_i16_wrap l g))) in
+      specs.LaneSW16ZOk d u l q t ms mm g out
+sw_lane16z_ok d u l q t ms mm g hd hu hl (hms0, hms1, hmm0, hmm1, hg0, hg1) =
+    let sub = cond (eqb_ℤ q t) ms mm in
+    let sub_lo : negsuc 999 ≤ℤ sub = go_lo (eqb_ℤ q t) in
+    let sub_hi : sub ≤ℤ pos 1000 = go_hi (eqb_ℤ q t) in
+    let ed : add_i16_wrap d sub ≡ d +ℤ sub = safe_add_i16_eq d sub hd sub_lo sub_hi in
+    let eu : sub_i16_wrap u g ≡ u -ℤ g = safe_sub_i16_eq u g hu hg0 hg1 in
+    let el : sub_i16_wrap l g ≡ l -ℤ g = safe_sub_i16_eq l g hl hg0 hg1 in
+    let inner = int_max (d +ℤ sub) (int_max (u -ℤ g) (l -ℤ g)) in
+    let eq_spec = ap (int_max (pos 0)) (ap₂ int_max ed (ap₂ int_max eu el)) in
+    let nonneg : pos 0 ≤ℤ specs.sw_cell_z d u l q t ms mm g = int_max_left_le (pos 0) inner in
+    let ub : specs.sw_cell_z d u l q t ms mm g ≤ℤ pos 31000 =
+        int_max_le_bound (pos 0) inner (pos 31000) (record { by_parts = omega })
+          (int_max_le_bound (d +ℤ sub) (int_max (u -ℤ g) (l -ℤ g)) (pos 31000) (safe_add_le d sub hd sub_hi)
+            (int_max_le_bound (u -ℤ g) (l -ℤ g) (pos 31000) (safe_sub_le u g hu hg0) (safe_sub_le l g hl hg0))) in
+    let hin_spec : InI16 (specs.sw_cell_z d u l q t ms mm g) =
+        (z_le_trans (negsuc 32767) (pos 0) _ (record { by_parts = omega }) nonneg,
+         record { by_parts = omega only ub.by_parts }) in
+    (eq_spec,
+     subst (λ z. pos 0 ≤ℤ z) (sym eq_spec) nonneg,
+     subst (λ z. InI16 z) (sym eq_spec) hin_spec)
+  where
+    go_lo : (c : Bool) → negsuc 999 ≤ℤ cond c ms mm
+    go_lo true = z_le_trans (negsuc 999) (pos 0) ms (record { by_parts = omega }) hms0
+    go_lo false = hmm0
+    go_hi : (c : Bool) → cond c ms mm ≤ℤ pos 1000
+    go_hi true = hms1
+    go_hi false = z_le_trans mm (pos 0) (pos 1000) hmm1 (record { by_parts = omega })
+
+pub sw_cell_scalar_proof : needs.sw_cell_scalar-goal
+unfolding model.sw_cell_scalar
+sw_cell_scalar_proof d u l q t ms mm g (hd, hu, hl, hp) =
+    sw_lane_ok d u l q t ms mm g hd hu hl hp
+
+-- ---- 5b. Exact-until-overflow u8 & 64-wide AVX-512 Smith-Waterman proof
+
+z_max_pos_pos : (a b : ℕ) → pos (nat_max a b) ≡ int_max (pos a) (pos b)
+z_max_pos_pos a b = go (ltb_ℤ (pos a) (pos b)) refl
+  where
+    go : (c : Bool) → c ≡ ltb_ℤ (pos a) (pos b) → pos (nat_max a b) ≡ cond c (pos b) (pos a)
+    go true e =
+        let h : a < b = omega only (z_lt_of_ltb_true (pos a) (pos b) (sym e)).by_parts in
+        ap pos (rw ((ltb-eq-true_iff a b).1 h) refl)
+    go false e =
+        let h : b ≤ a = omega only (z_le_of_ltb_false (pos a) (pos b) (sym e)).by_parts in
+        ap pos (rw ((ltb-eq-false_iff a b).1 h) refl)
+
+z_max_zero_pos : (a : ℕ) → pos a ≡ int_max (pos 0) (pos a)
+z_max_zero_pos a = go (ltb_ℤ (pos 0) (pos a)) refl
+  where
+    go : (c : Bool) → c ≡ ltb_ℤ (pos 0) (pos a) → pos a ≡ cond c (pos a) (pos 0)
+    go true _ = refl
+    go false e =
+        let h : a ≤ 0 = omega only (z_le_of_ltb_false (pos 0) (pos a) (sym e)).by_parts in
+        ap pos (omega only h)
+
+z_max_zero_diff : (a b : ℕ) → pos (cond (leb b a) (a - b) 0) ≡ int_max (pos 0) (difference a b)
+z_max_zero_diff a b = go (leb b a) refl
+  where
+    go : (c : Bool) → c ≡ leb b a
+        → pos (cond c (a - b) 0) ≡ int_max (pos 0) (cond c (pos (a - b)) (negsuc (b - suc a)))
+    go true _ = z_max_zero_pos (a - b)
+    go false _ = sym (rw ((ltb-eq-false_iff _ _).1 omega) refl)
+
+z_max_assoc : (a b c : ℤ) → int_max (int_max a b) c ≡ int_max a (int_max b c)
+z_max_assoc a b c = go1 (ltb_ℤ a b) refl (ltb_ℤ b c) refl (ltb_ℤ a c) refl
+  where
+    go1 : (c1 : Bool) → c1 ≡ ltb_ℤ a b
+        → (c2 : Bool) → c2 ≡ ltb_ℤ b c
+        → (c3 : Bool) → c3 ≡ ltb_ℤ a c
+        → int_max (cond c1 b a) c ≡ cond (ltb_ℤ a (cond c2 c b)) (cond c2 c b) a
+    go1 true e1 true e2 _ _ =
+        let h1 = z_lt_of_ltb_true a b (sym e1) in
+        let h2 = z_lt_of_ltb_true b c (sym e2) in
+        let h13 : ltb_ℤ a c ≡ true = (ltb-eq-true_iff _ _).1 (omega only (h1.by_parts, h2.by_parts)) in
+        rw (sym e2) (rw h13 refl)
+    go1 true e1 false e2 _ _ = rw (sym e2) (rw (sym e1) refl)
+    go1 false e1 true e2 true e3 = rw (sym e3) refl
+    go1 false e1 true e2 false e3 = rw (sym e3) refl
+    go1 false e1 false e2 _ _ =
+        let h1 = z_le_of_ltb_false a b (sym e1) in
+        let h2 = z_le_of_ltb_false b c (sym e2) in
+        let h3 : ltb_ℤ a c ≡ false = (ltb-eq-false_iff _ _).1 (omega only (h1.by_parts, h2.by_parts)) in
+        rw h3 (rw (sym e1) refl)
+
+z_max_comm : (a b : ℤ) → int_max a b ≡ int_max b a
+z_max_comm a b = go (ltb_ℤ a b) refl (ltb_ℤ b a) refl
+  where
+    go : (c1 : Bool) → c1 ≡ ltb_ℤ a b → (c2 : Bool) → c2 ≡ ltb_ℤ b a
+        → cond c1 b a ≡ cond c2 a b
+    go true e1 true e2 =
+        let h1 = z_lt_of_ltb_true a b (sym e1) in
+        let h2 = z_lt_of_ltb_true b a (sym e2) in
+        absurd (omega only (h1.by_parts, h2.by_parts))
+    go true _ false _ = refl
+    go false _ true _ = refl
+    go false e1 false e2 =
+        let h1 = z_le_of_ltb_false a b (sym e1) in
+        let h2 = z_le_of_ltb_false b a (sym e2) in
+        z_eq_of_le a b h1 h2
+      where
+        z_eq_of_le : (x y : ℤ) → y ≤ℤ x → x ≤ℤ y → x ≡ y
+        z_eq_of_le (pos m) (pos n) h1 h2 = ap pos (omega only (h1.by_parts, h2.by_parts))
+        z_eq_of_le (negsuc m) (negsuc n) h1 h2 = ap negsuc (omega only (h1.by_parts, h2.by_parts))
+        z_eq_of_le (pos _) (negsuc _) _ h2 = absurd (omega only h2.by_parts)
+        z_eq_of_le (negsuc _) (pos _) h1 _ = absurd (omega only h1.by_parts)
+
+z_max_idem : (a : ℤ) → int_max a a ≡ a
+z_max_idem a = rw ((ltb-eq-false_iff _ _).1 (z_le_refl a).by_parts) refl
+
+z_max_zero_distrib : (a b : ℤ) → int_max (int_max (pos 0) a) (int_max (pos 0) b) ≡ int_max (pos 0) (int_max a b)
+z_max_zero_distrib a b =
+    z_max_assoc (pos 0) a (int_max (pos 0) b)
+    ∙ ap (int_max (pos 0))
+        (sym (z_max_assoc a (pos 0) b)
+         ∙ ap (λ x. int_max x b) (z_max_comm a (pos 0))
+         ∙ z_max_assoc (pos 0) a b)
+    ∙ sym (z_max_assoc (pos 0) (pos 0) (int_max a b))
+    ∙ ap (λ x. int_max x (int_max a b)) (z_max_idem (pos 0))
+
+diff_lt_mono : (u l g : ℕ) → u < l → difference u g <ℤ difference l g
+diff_lt_mono u l g hul = go1 (leb g u) refl (leb g l) refl
+  where
+    go1 : (c1 : Bool) → c1 ≡ leb g u → (c2 : Bool) → c2 ≡ leb g l
+        → cond c1 (pos (u - g)) (negsuc (g - suc u)) <ℤ cond c2 (pos (l - g)) (negsuc (g - suc l))
+    go1 true e1 true e2 =
+        let h1 = (leb-eq-true_iff g u).0 (sym e1) in
+        let h2 = (leb-eq-true_iff g l).0 (sym e2) in
+        record { by_parts = omega only (hul, h1, h2) }
+    go1 true e1 false e2 =
+        let h1 = (leb-eq-true_iff g u).0 (sym e1) in
+        let h2 = (leb-eq-false_iff g l).0 (sym e2) in
+        absurd (omega only (hul, h1, h2))
+    go1 false _ true _ = record { by_parts = omega }
+    go1 false e1 false e2 =
+        let h1 = (leb-eq-false_iff g u).0 (sym e1) in
+        let h2 = (leb-eq-false_iff g l).0 (sym e2) in
+        record { by_parts = omega only (hul, h1, h2) }
+
+diff_le_mono : (u l g : ℕ) → l ≤ u → difference l g ≤ℤ difference u g
+diff_le_mono u l g hlu = go1 (leb g l) refl (leb g u) refl
+  where
+    go1 : (c1 : Bool) → c1 ≡ leb g l → (c2 : Bool) → c2 ≡ leb g u
+        → cond c1 (pos (l - g)) (negsuc (g - suc l)) ≤ℤ cond c2 (pos (u - g)) (negsuc (g - suc u))
+    go1 true e1 true e2 =
+        let h1 = (leb-eq-true_iff g l).0 (sym e1) in
+        let h2 = (leb-eq-true_iff g u).0 (sym e2) in
+        record { by_parts = omega only (hlu, h1, h2) }
+    go1 true e1 false e2 =
+        let h1 = (leb-eq-true_iff g l).0 (sym e1) in
+        let h2 = (leb-eq-false_iff g u).0 (sym e2) in
+        absurd (omega only (hlu, h1, h2))
+    go1 false _ true _ = record { by_parts = omega }
+    go1 false e1 false e2 =
+        let h1 = (leb-eq-false_iff g l).0 (sym e1) in
+        let h2 = (leb-eq-false_iff g u).0 (sym e2) in
+        record { by_parts = omega only (hlu, h1, h2) }
+
+z_max_sub_distrib : (u l g : ℕ) → int_max (pos u -ℤ pos g) (pos l -ℤ pos g) ≡ pos (nat_max u l) -ℤ pos g
+z_max_sub_distrib u l g = go (ltb_ℤ (pos u) (pos l)) refl
+  where
+    go : (c : Bool) → c ≡ ltb_ℤ (pos u) (pos l)
+        → int_max (pos u -ℤ pos g) (pos l -ℤ pos g) ≡ pos (nat_max u l) -ℤ pos g
+    go true e =
+        let hul : u < l = omega only (z_lt_of_ltb_true (pos u) (pos l) (sym e)).by_parts in
+        let e_nat : nat_max u l ≡ l = rw ((ltb-eq-true_iff u l).1 hul) refl in
+        let hlt : (pos u -ℤ pos g) <ℤ (pos l -ℤ pos g) =
+            subst (λ x. x <ℤ (pos l -ℤ pos g)) (sym (pos_sub_eq_diff u g))
+              (subst (λ y. difference u g <ℤ y) (sym (pos_sub_eq_diff l g)) (diff_lt_mono u l g hul)) in
+        let e_lt : ltb_ℤ (pos u -ℤ pos g) (pos l -ℤ pos g) ≡ true =
+            (ltb-eq-true_iff _ _).1 hlt.by_parts in
+        rw e_lt (ap (λ x. pos x -ℤ pos g) (sym e_nat))
+    go false e =
+        let hlu : l ≤ u = omega only (z_le_of_ltb_false (pos u) (pos l) (sym e)).by_parts in
+        let e_nat : nat_max u l ≡ u = rw ((ltb-eq-false_iff u l).1 hlu) refl in
+        let hle : (pos l -ℤ pos g) ≤ℤ (pos u -ℤ pos g) =
+            subst (λ x. x ≤ℤ (pos u -ℤ pos g)) (sym (pos_sub_eq_diff l g))
+              (subst (λ y. difference l g ≤ℤ y) (sym (pos_sub_eq_diff u g)) (diff_le_mono u l g hlu)) in
+        let e_le : ltb_ℤ (pos u -ℤ pos g) (pos l -ℤ pos g) ≡ false =
+            (ltb-eq-false_iff _ _).1 hle.by_parts in
+        rw e_le (ap (λ x. pos x -ℤ pos g) (sym e_nat))
+
+pos_plus_neg_nat : (d mm : ℕ) → pos d +ℤ difference 0 mm ≡ difference d mm
+pos_plus_neg_nat d zero = ap pos omega ∙ sym (diff_eq_pos d 0 omega)
+pos_plus_neg_nat d (suc k) =
+    let e0 : difference 0 (suc k) ≡ negsuc k =
+        rw ((leb-eq-false_iff (suc k) 0).1 omega) (ap negsuc omega) in
+    ap (λ z. pos d +ℤ z) e0
+
+sub_u8_exact : (a b : ℕ) → b ≤ a → a < 256 → sub_u8_wrap a b ≡ a - b
+sub_u8_exact a b hba ha =
+    let h1 : a + (two8 - b % two8) ≡ two8 + (a - b) =
+        ap (λ y. a + (two8 - y)) (mod-eq_of_lt (omega only (hba, ha)))
+        ∙ omega only (hba, ha) in
+    ap (λ x. x % two8) h1 ∙ omega only (hba, ha)
+
+sw_u8_lane_ok :
+    (d u l q t ms mm g : ℕ)
+    → specs.SafeSW8Cell d u l ms mm g
+    → let d_mm = cond (leb mm d) (sub_u8_wrap d mm) 0 in
+      let dv = cond (eqb q t) (add_u8_wrap d ms) d_mm in
+      let ul_max = nat_max u l in
+      let ul = cond (leb g ul_max) (sub_u8_wrap ul_max g) 0 in
+      specs.LaneSW8Ok d u l q t ms mm g (nat_max dv ul)
+sw_u8_lane_ok d u l q t ms mm g (hdms, hu, hl, _, _) =
+    let ul_max = nat_max u l in
+    let hul_lt : ul_max < 256 = go_lt (u < l) in
+    let ul = cond (leb g ul_max) (sub_u8_wrap ul_max g) 0 in
+    let ul_raw = cond (leb g ul_max) (ul_max - g) 0 in
+    let e_ul_nat : ul ≡ ul_raw = go_sub_nat ul_max g hul_lt in
+    let hul_u8 : ul < 256 = subst (λ x. x < 256) (sym e_ul_nat) (go_cond_lt (leb g ul_max) hul_lt) in
+    let e_ul_z : pos ul ≡ int_max (pos 0) (int_max (pos u -ℤ pos g) (pos l -ℤ pos g)) =
+        ap pos e_ul_nat
+        ∙ z_max_zero_diff ul_max g
+        ∙ ap (int_max (pos 0)) (sym (pos_sub_eq_diff ul_max g) ∙ sym (z_max_sub_distrib u l g)) in
+    let d_mm = cond (leb mm d) (sub_u8_wrap d mm) 0 in
+    let dv = cond (eqb q t) (add_u8_wrap d ms) d_mm in
+    let (hdv_u8, e_dv_z) : InU8 dv × (pos dv ≡ int_max (pos 0) (pos d +ℤ specs.subst_score q t (pos ms) (difference 0 mm))) =
+        go_qt (eqb q t) refl in
+    let hout_u8 : InU8 (nat_max dv ul) = go_max_lt dv ul hdv_u8 hul_u8 in
+    let e_out : pos (nat_max dv ul) ≡ specs.sw_cell (pos d) (pos u) (pos l) q t (pos ms) (difference 0 mm) (pos g) =
+        z_max_pos_pos dv ul
+        ∙ ap₂ int_max e_dv_z e_ul_z
+        ∙ z_max_zero_distrib (pos d +ℤ specs.subst_score q t (pos ms) (difference 0 mm)) (int_max (pos u -ℤ pos g) (pos l -ℤ pos g)) in
+    (hout_u8, e_out)
+  where
+    go_lt : Type 0 → nat_max u l < 256
+    go_lt _ = go_m (ltb_ℤ (pos u) (pos l)) refl
+      where
+        go_m : (c : Bool) → c ≡ ltb_ℤ (pos u) (pos l) → nat_max u l < 256
+        go_m true e =
+            let h : u < l = omega only (z_lt_of_ltb_true (pos u) (pos l) (sym e)).by_parts in
+            rw ((ltb-eq-true_iff u l).1 h) hl
+        go_m false e =
+            let h : l ≤ u = omega only (z_le_of_ltb_false (pos u) (pos l) (sym e)).by_parts in
+            rw ((ltb-eq-false_iff u l).1 h) hu
+    go_max_lt : (a b : ℕ) → a < 256 → b < 256 → nat_max a b < 256
+    go_max_lt a b ha hb = go_m (ltb_ℤ (pos a) (pos b)) refl
+      where
+        go_m : (c : Bool) → c ≡ ltb_ℤ (pos a) (pos b) → nat_max a b < 256
+        go_m true e = rw ((ltb-eq-true_iff a b).1 (omega only (z_lt_of_ltb_true (pos a) (pos b) (sym e)).by_parts)) hb
+        go_m false e = rw ((ltb-eq-false_iff a b).1 (omega only (z_le_of_ltb_false (pos a) (pos b) (sym e)).by_parts)) ha
+    go_sub_nat : (x y : ℕ) → x < 256 → cond (leb y x) (sub_u8_wrap x y) 0 ≡ cond (leb y x) (x - y) 0
+    go_sub_nat x y hx = go_c (leb y x) refl
+      where
+        go_c : (c : Bool) → c ≡ leb y x → cond c (sub_u8_wrap x y) 0 ≡ cond c (x - y) 0
+        go_c true e = sub_u8_exact x y ((leb-eq-true_iff y x).0 (sym e)) hx
+        go_c false _ = refl
+    go_cond_lt : (c : Bool) → {x y : ℕ} → x < 256 → cond c (x - y) 0 < 256
+    go_cond_lt true hx = omega only hx
+    go_cond_lt false _ = omega
+    go_qt : (c : Bool) → c ≡ eqb q t →
+        let dv_c = cond c (add_u8_wrap d ms) (cond (leb mm d) (sub_u8_wrap d mm) 0) in
+        InU8 dv_c × (pos dv_c ≡ int_max (pos 0) (pos d +ℤ cond c (pos ms) (difference 0 mm)))
+    go_qt true _ =
+        let e_dm : add_u8_wrap d ms ≡ d + ms = mod-eq_of_lt hdms in
+        (subst (λ x. x < 256) (sym e_dm) hdms,
+         ap pos e_dm ∙ z_max_zero_pos (d + ms))
+    go_qt false _ =
+        let e_d : cond (leb mm d) (sub_u8_wrap d mm) 0 ≡ cond (leb mm d) (d - mm) 0 =
+            go_sub_nat d mm (omega only hdms) in
+        let h_u8 : cond (leb mm d) (d - mm) 0 < 256 = go_cond_lt (leb mm d) (omega only hdms) in
+        (subst (λ x. x < 256) (sym e_d) h_u8,
+         ap pos e_d ∙ z_max_zero_diff d mm ∙ ap (int_max (pos 0)) (sym (pos_plus_neg_nat d mm)))
+
+pub sw_cell_u8_fast_proof : needs.sw_cell_u8_fast-goal
+unfolding model.sw_cell_u8_fast
+sw_cell_u8_fast_proof d u l q t ms mm g h = sw_u8_lane_ok d u l q t ms mm g h
+
+pub sw_step64_u8_proof : needs.sw_step64_u8-goal
+unfolding model.sw_step64_u8
+sw_step64_u8_proof d u l q t ms mm g (hd, hu, hl, hmsmm, hg) =
+    (sw_u8_lane_ok d.l0 u.l0 l.l0 q.l0 t.l0 ms mm g (hd.0, hu.0, hl.0, hmsmm, hg),
+     sw_u8_lane_ok d.l1 u.l1 l.l1 q.l1 t.l1 ms mm g (hd.1, hu.1, hl.1, hmsmm, hg),
+     sw_u8_lane_ok d.l2 u.l2 l.l2 q.l2 t.l2 ms mm g (hd.2, hu.2, hl.2, hmsmm, hg),
+     sw_u8_lane_ok d.l3 u.l3 l.l3 q.l3 t.l3 ms mm g (hd.3, hu.3, hl.3, hmsmm, hg),
+     sw_u8_lane_ok d.l4 u.l4 l.l4 q.l4 t.l4 ms mm g (hd.4, hu.4, hl.4, hmsmm, hg),
+     sw_u8_lane_ok d.l5 u.l5 l.l5 q.l5 t.l5 ms mm g (hd.5, hu.5, hl.5, hmsmm, hg),
+     sw_u8_lane_ok d.l6 u.l6 l.l6 q.l6 t.l6 ms mm g (hd.6, hu.6, hl.6, hmsmm, hg),
+     sw_u8_lane_ok d.l7 u.l7 l.l7 q.l7 t.l7 ms mm g (hd.7, hu.7, hl.7, hmsmm, hg),
+     sw_u8_lane_ok d.l8 u.l8 l.l8 q.l8 t.l8 ms mm g (hd.8, hu.8, hl.8, hmsmm, hg),
+     sw_u8_lane_ok d.l9 u.l9 l.l9 q.l9 t.l9 ms mm g (hd.9, hu.9, hl.9, hmsmm, hg),
+     sw_u8_lane_ok d.l10 u.l10 l.l10 q.l10 t.l10 ms mm g (hd.10, hu.10, hl.10, hmsmm, hg),
+     sw_u8_lane_ok d.l11 u.l11 l.l11 q.l11 t.l11 ms mm g (hd.11, hu.11, hl.11, hmsmm, hg),
+     sw_u8_lane_ok d.l12 u.l12 l.l12 q.l12 t.l12 ms mm g (hd.12, hu.12, hl.12, hmsmm, hg),
+     sw_u8_lane_ok d.l13 u.l13 l.l13 q.l13 t.l13 ms mm g (hd.13, hu.13, hl.13, hmsmm, hg),
+     sw_u8_lane_ok d.l14 u.l14 l.l14 q.l14 t.l14 ms mm g (hd.14, hu.14, hl.14, hmsmm, hg),
+     sw_u8_lane_ok d.l15 u.l15 l.l15 q.l15 t.l15 ms mm g (hd.15, hu.15, hl.15, hmsmm, hg),
+     sw_u8_lane_ok d.l16 u.l16 l.l16 q.l16 t.l16 ms mm g (hd.16, hu.16, hl.16, hmsmm, hg),
+     sw_u8_lane_ok d.l17 u.l17 l.l17 q.l17 t.l17 ms mm g (hd.17, hu.17, hl.17, hmsmm, hg),
+     sw_u8_lane_ok d.l18 u.l18 l.l18 q.l18 t.l18 ms mm g (hd.18, hu.18, hl.18, hmsmm, hg),
+     sw_u8_lane_ok d.l19 u.l19 l.l19 q.l19 t.l19 ms mm g (hd.19, hu.19, hl.19, hmsmm, hg),
+     sw_u8_lane_ok d.l20 u.l20 l.l20 q.l20 t.l20 ms mm g (hd.20, hu.20, hl.20, hmsmm, hg),
+     sw_u8_lane_ok d.l21 u.l21 l.l21 q.l21 t.l21 ms mm g (hd.21, hu.21, hl.21, hmsmm, hg),
+     sw_u8_lane_ok d.l22 u.l22 l.l22 q.l22 t.l22 ms mm g (hd.22, hu.22, hl.22, hmsmm, hg),
+     sw_u8_lane_ok d.l23 u.l23 l.l23 q.l23 t.l23 ms mm g (hd.23, hu.23, hl.23, hmsmm, hg),
+     sw_u8_lane_ok d.l24 u.l24 l.l24 q.l24 t.l24 ms mm g (hd.24, hu.24, hl.24, hmsmm, hg),
+     sw_u8_lane_ok d.l25 u.l25 l.l25 q.l25 t.l25 ms mm g (hd.25, hu.25, hl.25, hmsmm, hg),
+     sw_u8_lane_ok d.l26 u.l26 l.l26 q.l26 t.l26 ms mm g (hd.26, hu.26, hl.26, hmsmm, hg),
+     sw_u8_lane_ok d.l27 u.l27 l.l27 q.l27 t.l27 ms mm g (hd.27, hu.27, hl.27, hmsmm, hg),
+     sw_u8_lane_ok d.l28 u.l28 l.l28 q.l28 t.l28 ms mm g (hd.28, hu.28, hl.28, hmsmm, hg),
+     sw_u8_lane_ok d.l29 u.l29 l.l29 q.l29 t.l29 ms mm g (hd.29, hu.29, hl.29, hmsmm, hg),
+     sw_u8_lane_ok d.l30 u.l30 l.l30 q.l30 t.l30 ms mm g (hd.30, hu.30, hl.30, hmsmm, hg),
+     sw_u8_lane_ok d.l31 u.l31 l.l31 q.l31 t.l31 ms mm g (hd.31, hu.31, hl.31, hmsmm, hg),
+     sw_u8_lane_ok d.l32 u.l32 l.l32 q.l32 t.l32 ms mm g (hd.32, hu.32, hl.32, hmsmm, hg),
+     sw_u8_lane_ok d.l33 u.l33 l.l33 q.l33 t.l33 ms mm g (hd.33, hu.33, hl.33, hmsmm, hg),
+     sw_u8_lane_ok d.l34 u.l34 l.l34 q.l34 t.l34 ms mm g (hd.34, hu.34, hl.34, hmsmm, hg),
+     sw_u8_lane_ok d.l35 u.l35 l.l35 q.l35 t.l35 ms mm g (hd.35, hu.35, hl.35, hmsmm, hg),
+     sw_u8_lane_ok d.l36 u.l36 l.l36 q.l36 t.l36 ms mm g (hd.36, hu.36, hl.36, hmsmm, hg),
+     sw_u8_lane_ok d.l37 u.l37 l.l37 q.l37 t.l37 ms mm g (hd.37, hu.37, hl.37, hmsmm, hg),
+     sw_u8_lane_ok d.l38 u.l38 l.l38 q.l38 t.l38 ms mm g (hd.38, hu.38, hl.38, hmsmm, hg),
+     sw_u8_lane_ok d.l39 u.l39 l.l39 q.l39 t.l39 ms mm g (hd.39, hu.39, hl.39, hmsmm, hg),
+     sw_u8_lane_ok d.l40 u.l40 l.l40 q.l40 t.l40 ms mm g (hd.40, hu.40, hl.40, hmsmm, hg),
+     sw_u8_lane_ok d.l41 u.l41 l.l41 q.l41 t.l41 ms mm g (hd.41, hu.41, hl.41, hmsmm, hg),
+     sw_u8_lane_ok d.l42 u.l42 l.l42 q.l42 t.l42 ms mm g (hd.42, hu.42, hl.42, hmsmm, hg),
+     sw_u8_lane_ok d.l43 u.l43 l.l43 q.l43 t.l43 ms mm g (hd.43, hu.43, hl.43, hmsmm, hg),
+     sw_u8_lane_ok d.l44 u.l44 l.l44 q.l44 t.l44 ms mm g (hd.44, hu.44, hl.44, hmsmm, hg),
+     sw_u8_lane_ok d.l45 u.l45 l.l45 q.l45 t.l45 ms mm g (hd.45, hu.45, hl.45, hmsmm, hg),
+     sw_u8_lane_ok d.l46 u.l46 l.l46 q.l46 t.l46 ms mm g (hd.46, hu.46, hl.46, hmsmm, hg),
+     sw_u8_lane_ok d.l47 u.l47 l.l47 q.l47 t.l47 ms mm g (hd.47, hu.47, hl.47, hmsmm, hg),
+     sw_u8_lane_ok d.l48 u.l48 l.l48 q.l48 t.l48 ms mm g (hd.48, hu.48, hl.48, hmsmm, hg),
+     sw_u8_lane_ok d.l49 u.l49 l.l49 q.l49 t.l49 ms mm g (hd.49, hu.49, hl.49, hmsmm, hg),
+     sw_u8_lane_ok d.l50 u.l50 l.l50 q.l50 t.l50 ms mm g (hd.50, hu.50, hl.50, hmsmm, hg),
+     sw_u8_lane_ok d.l51 u.l51 l.l51 q.l51 t.l51 ms mm g (hd.51, hu.51, hl.51, hmsmm, hg),
+     sw_u8_lane_ok d.l52 u.l52 l.l52 q.l52 t.l52 ms mm g (hd.52, hu.52, hl.52, hmsmm, hg),
+     sw_u8_lane_ok d.l53 u.l53 l.l53 q.l53 t.l53 ms mm g (hd.53, hu.53, hl.53, hmsmm, hg),
+     sw_u8_lane_ok d.l54 u.l54 l.l54 q.l54 t.l54 ms mm g (hd.54, hu.54, hl.54, hmsmm, hg),
+     sw_u8_lane_ok d.l55 u.l55 l.l55 q.l55 t.l55 ms mm g (hd.55, hu.55, hl.55, hmsmm, hg),
+     sw_u8_lane_ok d.l56 u.l56 l.l56 q.l56 t.l56 ms mm g (hd.56, hu.56, hl.56, hmsmm, hg),
+     sw_u8_lane_ok d.l57 u.l57 l.l57 q.l57 t.l57 ms mm g (hd.57, hu.57, hl.57, hmsmm, hg),
+     sw_u8_lane_ok d.l58 u.l58 l.l58 q.l58 t.l58 ms mm g (hd.58, hu.58, hl.58, hmsmm, hg),
+     sw_u8_lane_ok d.l59 u.l59 l.l59 q.l59 t.l59 ms mm g (hd.59, hu.59, hl.59, hmsmm, hg),
+     sw_u8_lane_ok d.l60 u.l60 l.l60 q.l60 t.l60 ms mm g (hd.60, hu.60, hl.60, hmsmm, hg),
+     sw_u8_lane_ok d.l61 u.l61 l.l61 q.l61 t.l61 ms mm g (hd.61, hu.61, hl.61, hmsmm, hg),
+     sw_u8_lane_ok d.l62 u.l62 l.l62 q.l62 t.l62 ms mm g (hd.62, hu.62, hl.62, hmsmm, hg),
+     sw_u8_lane_ok d.l63 u.l63 l.l63 q.l63 t.l63 ms mm g (hd.63, hu.63, hl.63, hmsmm, hg))
+
+pub sw_step32_i16_proof : needs.sw_step32_i16-goal
+unfolding model.sw_step32_i16
+sw_step32_i16_proof d u l q t ms mm g (hd, hu, hl, hp) =
+    (sw_lane16z_ok d.l0 u.l0 l.l0 q.l0 t.l0 ms mm g hd.0 hu.0 hl.0 hp,
+     sw_lane16z_ok d.l1 u.l1 l.l1 q.l1 t.l1 ms mm g hd.1 hu.1 hl.1 hp,
+     sw_lane16z_ok d.l2 u.l2 l.l2 q.l2 t.l2 ms mm g hd.2 hu.2 hl.2 hp,
+     sw_lane16z_ok d.l3 u.l3 l.l3 q.l3 t.l3 ms mm g hd.3 hu.3 hl.3 hp,
+     sw_lane16z_ok d.l4 u.l4 l.l4 q.l4 t.l4 ms mm g hd.4 hu.4 hl.4 hp,
+     sw_lane16z_ok d.l5 u.l5 l.l5 q.l5 t.l5 ms mm g hd.5 hu.5 hl.5 hp,
+     sw_lane16z_ok d.l6 u.l6 l.l6 q.l6 t.l6 ms mm g hd.6 hu.6 hl.6 hp,
+     sw_lane16z_ok d.l7 u.l7 l.l7 q.l7 t.l7 ms mm g hd.7 hu.7 hl.7 hp,
+     sw_lane16z_ok d.l8 u.l8 l.l8 q.l8 t.l8 ms mm g hd.8 hu.8 hl.8 hp,
+     sw_lane16z_ok d.l9 u.l9 l.l9 q.l9 t.l9 ms mm g hd.9 hu.9 hl.9 hp,
+     sw_lane16z_ok d.l10 u.l10 l.l10 q.l10 t.l10 ms mm g hd.10 hu.10 hl.10 hp,
+     sw_lane16z_ok d.l11 u.l11 l.l11 q.l11 t.l11 ms mm g hd.11 hu.11 hl.11 hp,
+     sw_lane16z_ok d.l12 u.l12 l.l12 q.l12 t.l12 ms mm g hd.12 hu.12 hl.12 hp,
+     sw_lane16z_ok d.l13 u.l13 l.l13 q.l13 t.l13 ms mm g hd.13 hu.13 hl.13 hp,
+     sw_lane16z_ok d.l14 u.l14 l.l14 q.l14 t.l14 ms mm g hd.14 hu.14 hl.14 hp,
+     sw_lane16z_ok d.l15 u.l15 l.l15 q.l15 t.l15 ms mm g hd.15 hu.15 hl.15 hp,
+     sw_lane16z_ok d.l16 u.l16 l.l16 q.l16 t.l16 ms mm g hd.16 hu.16 hl.16 hp,
+     sw_lane16z_ok d.l17 u.l17 l.l17 q.l17 t.l17 ms mm g hd.17 hu.17 hl.17 hp,
+     sw_lane16z_ok d.l18 u.l18 l.l18 q.l18 t.l18 ms mm g hd.18 hu.18 hl.18 hp,
+     sw_lane16z_ok d.l19 u.l19 l.l19 q.l19 t.l19 ms mm g hd.19 hu.19 hl.19 hp,
+     sw_lane16z_ok d.l20 u.l20 l.l20 q.l20 t.l20 ms mm g hd.20 hu.20 hl.20 hp,
+     sw_lane16z_ok d.l21 u.l21 l.l21 q.l21 t.l21 ms mm g hd.21 hu.21 hl.21 hp,
+     sw_lane16z_ok d.l22 u.l22 l.l22 q.l22 t.l22 ms mm g hd.22 hu.22 hl.22 hp,
+     sw_lane16z_ok d.l23 u.l23 l.l23 q.l23 t.l23 ms mm g hd.23 hu.23 hl.23 hp,
+     sw_lane16z_ok d.l24 u.l24 l.l24 q.l24 t.l24 ms mm g hd.24 hu.24 hl.24 hp,
+     sw_lane16z_ok d.l25 u.l25 l.l25 q.l25 t.l25 ms mm g hd.25 hu.25 hl.25 hp,
+     sw_lane16z_ok d.l26 u.l26 l.l26 q.l26 t.l26 ms mm g hd.26 hu.26 hl.26 hp,
+     sw_lane16z_ok d.l27 u.l27 l.l27 q.l27 t.l27 ms mm g hd.27 hu.27 hl.27 hp,
+     sw_lane16z_ok d.l28 u.l28 l.l28 q.l28 t.l28 ms mm g hd.28 hu.28 hl.28 hp,
+     sw_lane16z_ok d.l29 u.l29 l.l29 q.l29 t.l29 ms mm g hd.29 hu.29 hl.29 hp,
+     sw_lane16z_ok d.l30 u.l30 l.l30 q.l30 t.l30 ms mm g hd.30 hu.30 hl.30 hp,
+     sw_lane16z_ok d.l31 u.l31 l.l31 q.l31 t.l31 ms mm g hd.31 hu.31 hl.31 hp)
+
+-- ---- 6. Myers 64-bit bit-parallel inductive disjointness invariant
+
+bit_and_self_not64 : (x : ℕ) → bit_and x (bit_not 64 x) ≡ 0
+bit_and_self_not64 x =
+    let h1 = bit_and-bit_not-add 64 x x in
+    let h2 = ap (λ y. bit_and x (bit_not 64 x) + y % two64) (bit_and_self x) in
+    let h3 : bit_and x (bit_not 64 x) + x % two64 ≡ x % two64 = sym h2 ∙ h1 in
+    omega only h3
+
+bnot64_eq : (x : ℕ) → bnot_u64 x ≡ bit_not 64 (x % two64)
+bnot64_eq x = sym (bit_not_of_lt 64 (x % two64) (mod-lt x {m = two64} (zero-lt-suc 18446744073709551615)))
+
+bit_and_lt64 : (a b : ℕ) → a < two64 → bit_and a b < two64
+bit_and_lt64 a b ha = omega only (ha, bit_and-le_left a b)
+
+-- Universal core lemma: if `bit_and a b == 0`, then `(a | ~(c | b)) & (b & c) == 0`.
+myers_disjoint_core :
+    (a b c : ℕ) → a < two64 → b < two64 → c < two64 → bit_and a b ≡ 0
+    → band_u64 (bor_u64 a (bnot_u64 (bor_u64 c b))) (band_u64 b c) ≡ 0
+myers_disjoint_core a b c ha hb hc hab =
+    let ma = mod-eq_of_lt ha in
+    let mb = mod-eq_of_lt hb in
+    let mc = mod-eq_of_lt hc in
+    let hcb_lt : bit_or c b < two64 = bit_or-lt-two-pow 64 c b hc hb in
+    let hnot_lt : bit_not 64 (bit_or c b) < two64 = bit_not-lt-two-pow 64 (bit_or c b) in
+    let hbor_lt : bit_or a (bit_not 64 (bit_or c b)) < two64 = bit_or-lt-two-pow 64 a _ ha hnot_lt in
+    let hbc_lt : bit_and b c < two64 = bit_and_lt64 b c hb in
+    let e_cb : bor_u64 c b ≡ bit_or c b = ap₂ bit_or mc mb in
+    let e_not : bnot_u64 (bor_u64 c b) ≡ bit_not 64 (bit_or c b) =
+        bnot64_eq (bor_u64 c b) ∙ ap (bit_not 64) (ap (λ x. x % two64) e_cb ∙ mod-eq_of_lt hcb_lt) in
+    let e_lhs : bor_u64 a (bnot_u64 (bor_u64 c b)) ≡ bit_or a (bit_not 64 (bit_or c b)) =
+        ap₂ bit_or ma (ap (λ x. x % two64) e_not ∙ mod-eq_of_lt hnot_lt) in
+    let e_rhs : band_u64 b c ≡ bit_and b c = ap₂ bit_and mb mc in
+    let term1 : bit_and a (bit_and b c) ≡ 0 =
+        sym (bit_and_assoc a b c) ∙ ap (λ x. bit_and x c) hab ∙ bit_and_comm 0 c ∙ bit_and-zero c in
+    let term2 : bit_and (bit_not 64 (bit_or c b)) (bit_and b c) ≡ 0 =
+        ap (λ x. bit_and x (bit_and b c)) (bit_not-bit_or 64 c b)
+        ∙ bit_and_assoc (bit_not 64 c) (bit_not 64 b) (bit_and b c)
+        ∙ ap (bit_and (bit_not 64 c))
+            (sym (bit_and_assoc (bit_not 64 b) b c)
+             ∙ ap (λ x. bit_and x c) (bit_and_comm (bit_not 64 b) b ∙ bit_and_self_not64 b)
+             ∙ bit_and_comm 0 c ∙ bit_and-zero c)
+        ∙ bit_and-zero (bit_not 64 c) in
+    ap₂ bit_and (ap (λ x. x % two64) e_lhs ∙ mod-eq_of_lt hbor_lt)
+                (ap (λ x. x % two64) e_rhs ∙ mod-eq_of_lt hbc_lt)
+    ∙ bit_and-bit_or_distrib_right a (bit_not 64 (bit_or c b)) (bit_and b c)
+    ∙ ap₂ bit_or term1 term2
+    ∙ bit_or-zero 0
+
+myers_shift_disjoint :
+    (ph mh : ℕ) → ph < two64 → mh < two64 → bit_and ph mh ≡ 0
+    → bit_and (shl_u64 mh 1) (bor_u64 (shl_u64 ph 1) 1) ≡ 0
+myers_shift_disjoint ph mh hph hmh hpm =
+    let s_ph = ph * 2 % two64 in
+    let s_mh = mh * 2 % two64 in
+    let es_ph : shl_u64 ph 1 ≡ s_ph = ap (λ x. x * 2 % two64) (mod-eq_of_lt hph) in
+    let es_mh : shl_u64 mh 1 ≡ s_mh = ap (λ x. x * 2 % two64) (mod-eq_of_lt hmh) in
+    let e_phs : bor_u64 (shl_u64 ph 1) 1 ≡ bit_or s_ph 1 =
+        ap (λ x. bit_or (x % two64) 1) es_ph
+        ∙ ap (λ x. bit_or x 1) (mod-eq_of_lt (mod-lt (ph * 2) {m = two64} (zero-lt-suc 18446744073709551615))) in
+    let t_shift : bit_and s_mh s_ph ≡ 0 =
+        sym (bit_and-mod-two-pow 64 (mh * 2) (ph * 2))
+        ∙ ap (λ x. x % two64) (sym (bit_and-mul-two-pow 1 mh ph) ∙ ap (λ x. x * 2) (bit_and_comm mh ph ∙ hpm)) in
+    let even_mh : s_mh % 2 ≡ 0 =
+        let q = mh * 2 / two64 in
+        let hdiv : mh * 2 ≡ q * two64 + s_mh = omega in
+        omega only hdiv in
+    let t_one : bit_and s_mh 1 ≡ 0 = bit_and-eq-zero 1 s_mh 1 even_mh omega in
+    ap₂ bit_and es_mh e_phs
+    ∙ bit_and_comm s_mh (bit_or s_ph 1)
+    ∙ bit_and-bit_or_distrib_right s_ph 1 s_mh
+    ∙ ap₂ bit_or (bit_and_comm s_ph s_mh ∙ t_shift) (bit_and_comm 1 s_mh ∙ t_one)
+    ∙ bit_or-zero 0
+
+test_bit_mod64 : (x i : ℕ) → i < 64 → test_bit (x % two64) i ≡ test_bit x i
+test_bit_mod64 x i hi =
+    test_bit-mod-two-pow 64 x i ∙ ap (λ b. b && test_bit x i) ((ltb-eq-true_iff i 64).1 hi)
+
+carry_from : ℕ → ℕ → Bool → ℕ → Bool
+carry_from _ _ c zero = c
+carry_from pv eq c (suc j) =
+    carry_from (pv / 2) (eq / 2) (test_bit pv 0 && (test_bit eq 0 || c)) j
+
+carry_from_step : (pv eq : ℕ) → (c : Bool) → (i : ℕ)
+    → carry_from pv eq c (suc i) ≡ (test_bit pv i && (test_bit eq i || carry_from pv eq c i))
+unfolding carry_from
+carry_from_step _ _ _ zero = refl
+carry_from_step pv eq c (suc j) =
+    carry_from_step (pv / 2) (eq / 2) (test_bit pv 0 && (test_bit eq 0 || c)) j
+    ∙ ap₂ (λ a b. a && (b || carry_from pv eq c (suc j)))
+        (sym (test_bit-suc pv j)) (sym (test_bit-suc eq j))
+
+myers_add_step : (pv eq : ℕ) → (c : Bool)
+    → ((bit_and eq pv + pv + cond c 1 0) / 2
+         ≡ bit_and (eq / 2) (pv / 2) + pv / 2 + cond (test_bit pv 0 && (test_bit eq 0 || c)) 1 0)
+      × (test_bit (bit_or (bit_xor (bit_and eq pv + pv + cond c 1 0) pv) eq) 0
+         ≡ (test_bit eq 0 || c))
+myers_add_step pv eq c =
+    let hp : test_bit pv 0 ≡ eqb (pv % 2) 1 = test_bit-zero pv in
+    let he : test_bit eq 0 ≡ eqb (eq % 2) 1 = test_bit-zero eq in
+    let hdiv : (bit_and eq pv + pv + cond c 1 0) / 2
+             ≡ bit_and (eq / 2) (pv / 2) + pv / 2 + cond (test_bit pv 0 && (test_bit eq 0 || c)) 1 0 =
+        rw (hp, he) (go_div c (pv % 2) (eq % 2) refl refl) in
+    let hbit =
+        test_bit-bit_or _ eq 0
+        ∙ ap₂ (λ a b. a || b)
+            (test_bit-bit_xor _ pv 0
+             ∙ ap₂ (λ a b. not (beq a b)) (test_bit-zero _) hp)
+            he
+        ∙ go_bit c (pv % 2) (eq % 2) refl refl
+        ∙ sym (ap (λ b. b || c) he) in
+    (hdiv, hbit)
+  where
+    step_at : (p0 e0 : ℕ) → pv % 2 ≡ p0 → eq % 2 ≡ e0
+        → bit_and eq pv ≡ bit_and (eq / 2) (pv / 2) * 2 + min e0 p0
+    step_at p0 e0 hp0 he0 =
+        bit_and_step eq pv ∙ ap₂ (λ a b. bit_and (eq / 2) (pv / 2) * 2 + min a b) he0 hp0
+
+    go_div : (c' : Bool) → (p0 e0 : ℕ) → pv % 2 ≡ p0 → eq % 2 ≡ e0
+        → (bit_and eq pv + pv + cond c' 1 0) / 2
+          ≡ bit_and (eq / 2) (pv / 2) + pv / 2 + cond (eqb p0 1 && (eqb e0 1 || c')) 1 0
+    go_div false zero zero hp0 he0 = omega only (step_at 0 0 hp0 he0, hp0)
+    go_div false zero (suc zero) hp0 he0 = omega only (step_at 0 1 hp0 he0, hp0)
+    go_div false (suc zero) zero hp0 he0 = omega only (step_at 1 0 hp0 he0, hp0)
+    go_div false (suc zero) (suc zero) hp0 he0 = omega only (step_at 1 1 hp0 he0, hp0)
+    go_div true zero zero hp0 he0 = omega only (step_at 0 0 hp0 he0, hp0)
+    go_div true zero (suc zero) hp0 he0 = omega only (step_at 0 1 hp0 he0, hp0)
+    go_div true (suc zero) zero hp0 he0 = omega only (step_at 1 0 hp0 he0, hp0)
+    go_div true (suc zero) (suc zero) hp0 he0 = omega only (step_at 1 1 hp0 he0, hp0)
+    go_div _ (suc (suc _)) _ hp0 _ = absurd (omega only hp0)
+    go_div _ _ (suc (suc _)) _ he0 = absurd (omega only he0)
+
+    go_bit : (c' : Bool) → (p0 e0 : ℕ) → pv % 2 ≡ p0 → eq % 2 ≡ e0
+        → (not (beq (eqb ((bit_and eq pv + pv + cond c' 1 0) % 2) 1) (eqb (pv % 2) 1)) || eqb (eq % 2) 1)
+          ≡ (eqb (eq % 2) 1 || c')
+    go_bit false zero zero hp0 he0 =
+        let hm : (bit_and eq pv + pv + 0) % 2 ≡ 0 = omega only (step_at 0 0 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit false zero (suc zero) hp0 he0 =
+        let hm : (bit_and eq pv + pv + 0) % 2 ≡ 0 = omega only (step_at 0 1 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit false (suc zero) zero hp0 he0 =
+        let hm : (bit_and eq pv + pv + 0) % 2 ≡ 1 = omega only (step_at 1 0 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit false (suc zero) (suc zero) hp0 he0 =
+        let hm : (bit_and eq pv + pv + 0) % 2 ≡ 0 = omega only (step_at 1 1 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit true zero zero hp0 he0 =
+        let hm : (bit_and eq pv + pv + 1) % 2 ≡ 1 = omega only (step_at 0 0 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit true zero (suc zero) hp0 he0 =
+        let hm : (bit_and eq pv + pv + 1) % 2 ≡ 1 = omega only (step_at 0 1 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit true (suc zero) zero hp0 he0 =
+        let hm : (bit_and eq pv + pv + 1) % 2 ≡ 0 = omega only (step_at 1 0 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit true (suc zero) (suc zero) hp0 he0 =
+        let hm : (bit_and eq pv + pv + 1) % 2 ≡ 1 = omega only (step_at 1 1 hp0 he0, hp0) in
+        rw (hm, hp0, he0) refl
+    go_bit _ (suc (suc _)) _ hp0 _ = absurd (omega only hp0)
+    go_bit _ _ (suc (suc _)) _ he0 = absurd (omega only he0)
+
+myers_xh_raw_bit : (pv eq : ℕ) → (c : Bool) → (i : ℕ)
+    → test_bit (bit_or (bit_xor (bit_and eq pv + pv + cond c 1 0) pv) eq) i
+      ≡ (test_bit eq i || carry_from pv eq c i)
+unfolding carry_from
+myers_xh_raw_bit pv eq c zero = (myers_add_step pv eq c).1
+myers_xh_raw_bit pv eq c (suc j) =
+    let (hdiv, _) = myers_add_step pv eq c in
+    let c1 = test_bit pv 0 && (test_bit eq 0 || c) in
+    let e_lhs : test_bit (bit_or (bit_xor (bit_and eq pv + pv + cond c 1 0) pv) eq) (suc j)
+              ≡ test_bit (bit_or (bit_xor (bit_and (eq / 2) (pv / 2) + pv / 2 + cond c1 1 0) (pv / 2)) (eq / 2)) j =
+        test_bit-bit_or _ eq (suc j)
+        ∙ ap₂ (λ a b. a || b)
+            (test_bit-bit_xor _ pv (suc j)
+             ∙ ap₂ (λ a b. not (beq a b))
+                 (test_bit-suc _ j ∙ ap (λ x. test_bit x j) hdiv)
+                 (test_bit-suc pv j)
+             ∙ sym (test_bit-bit_xor _ (pv / 2) j))
+            (test_bit-suc eq j)
+        ∙ sym (test_bit-bit_or _ (eq / 2) j) in
+    e_lhs
+    ∙ myers_xh_raw_bit (pv / 2) (eq / 2) c1 j
+    ∙ ap (λ b. b || carry_from pv eq c (suc j)) (sym (test_bit-suc eq j))
+
+myers_cell_truth : (pv mv eq ph_in mh_in : Bool)
+    → (pv && mv ≡ false) → (ph_in && mh_in ≡ false)
+    → let xh = eq || mh_in in
+      let ph = mv || not (xh || pv) in
+      let mh = pv && xh in
+      let xv = eq || mv in
+      let pv_n = mh_in || not (xv || ph_in) in
+      let mv_n = ph_in && xv in
+      let dv_in = specs.bool_delta pv mv in
+      let dh_in = specs.bool_delta ph_in mh_in in
+      let cell = specs.lev_cell dv_in dh_in eq in
+      (specs.bool_delta ph mh ≡ cell -ℤ dv_in) × (specs.bool_delta pv_n mv_n ≡ cell -ℤ dh_in)
+myers_cell_truth true true _ _ _ h _ = absurd (true≢false h)
+myers_cell_truth _ _ _ true true _ h = absurd (true≢false h)
+myers_cell_truth false false false false false _ _ = (refl, refl)
+myers_cell_truth false false false false true _ _ = (refl, refl)
+myers_cell_truth false false false true false _ _ = (refl, refl)
+myers_cell_truth false false true false false _ _ = (refl, refl)
+myers_cell_truth false false true false true _ _ = (refl, refl)
+myers_cell_truth false false true true false _ _ = (refl, refl)
+myers_cell_truth false true false false false _ _ = (refl, refl)
+myers_cell_truth false true false false true _ _ = (refl, refl)
+myers_cell_truth false true false true false _ _ = (refl, refl)
+myers_cell_truth false true true false false _ _ = (refl, refl)
+myers_cell_truth false true true false true _ _ = (refl, refl)
+myers_cell_truth false true true true false _ _ = (refl, refl)
+myers_cell_truth true false false false false _ _ = (refl, refl)
+myers_cell_truth true false false false true _ _ = (refl, refl)
+myers_cell_truth true false false true false _ _ = (refl, refl)
+myers_cell_truth true false true false false _ _ = (refl, refl)
+myers_cell_truth true false true false true _ _ = (refl, refl)
+myers_cell_truth true false true true false _ _ = (refl, refl)
+
+bool_or_false : (b : Bool) → (b || false) ≡ b
+bool_or_false false = refl
+bool_or_false true = refl
+
+test_bit_mul2_suc : (x j : ℕ) → test_bit (x * 2) (suc j) ≡ test_bit x j
+test_bit_mul2_suc x j =
+    test_bit-mul-two x (suc j)
+    ∙ ap₂ (λ b k. b && test_bit x k) ((leb-eq-true_iff 1 (suc j)).1 omega) omega
+
+test_bit_phs : (ph k : ℕ) → k < 64 → test_bit (bor_u64 (shl_u64 ph 1) 1) k ≡ specs.in_ph_bit ph k
+test_bit_phs ph zero _ =
+    test_bit-bit_or _ 1 0
+    ∙ ap₂ (λ a b. a || b)
+        (test_bit_mod64 _ 0 omega ∙ test_bit_mod64 _ 0 omega ∙ test_bit-mul-two _ 0)
+        (one-test_bit 0)
+test_bit_phs ph (suc j) hkj =
+    test_bit-bit_or _ 1 (suc j)
+    ∙ ap₂ (λ a b. a || b)
+        (test_bit_mod64 _ (suc j) hkj
+         ∙ test_bit_mod64 _ (suc j) hkj
+         ∙ test_bit_mul2_suc (ph % two64) j
+         ∙ test_bit_mod64 ph j (omega only hkj))
+        (one-test_bit (suc j) ∙ (eqb-eq-false_iff (suc j) 0).1 omega)
+    ∙ bool_or_false (test_bit ph j)
+
+test_bit_mhs : (mh k : ℕ) → k < 64 → test_bit (shl_u64 mh 1) k ≡ specs.in_mh_bit mh k
+test_bit_mhs mh zero _ = test_bit_mod64 _ 0 omega ∙ test_bit-mul-two _ 0
+test_bit_mhs mh (suc j) hkj =
+    test_bit_mod64 _ (suc j) hkj
+    ∙ test_bit_mul2_suc (mh % two64) j
+    ∙ test_bit_mod64 mh j (omega only hkj)
+
+in_mh_eq_carry :
+    (pv eq mh : ℕ)
+    → ((j : ℕ) → j < 64 → test_bit mh j ≡ (test_bit pv j && (test_bit eq j || carry_from (pv % two64) (eq % two64) false j)))
+    → (k : ℕ) → k < 64 → specs.in_mh_bit mh k ≡ carry_from (pv % two64) (eq % two64) false k
+unfolding carry_from
+in_mh_eq_carry _ _ _ _ zero _ = refl
+in_mh_eq_carry pv eq mh bit_mh (suc j) hkj =
+    bit_mh j (omega only hkj)
+    ∙ ap₂ (λ a b. a && (b || carry_from (pv % two64) (eq % two64) false j))
+        (sym (test_bit_mod64 pv j (omega only hkj)))
+        (sym (test_bit_mod64 eq j (omega only hkj)))
+    ∙ sym (carry_from_step (pv % two64) (eq % two64) false j)
+
+pub myers_step64_proof : needs.myers_step64-goal
+unfolding model.myers_step64
+myers_step64_proof pv mv eq hpv_mv =
+    let pv' = pv % two64 in
+    let mv' = mv % two64 in
+    let eq' = eq % two64 in
+    let hpv' : pv' < two64 = mod-lt pv {m = two64} (zero-lt-suc 18446744073709551615) in
+    let hmv' : mv' < two64 = mod-lt mv {m = two64} (zero-lt-suc 18446744073709551615) in
+    let heq' : eq' < two64 = mod-lt eq {m = two64} (zero-lt-suc 18446744073709551615) in
+    let xv = bor_u64 eq mv in
+    let xh = bor_u64 (bxor_u64 (add_u64_wrap (band_u64 eq pv) pv) pv) eq in
+    let ph = bor_u64 mv (bnot_u64 (bor_u64 xh pv)) in
+    let mh = band_u64 pv xh in
+    let ph_s = bor_u64 (shl_u64 ph 1) 1 in
+    let mh_s = shl_u64 mh 1 in
+    let pv_n = bor_u64 mh_s (bnot_u64 (bor_u64 xv ph_s)) in
+    let mv_n = band_u64 ph_s xv in
+    let hxv : xv < two64 = bit_or-lt-two-pow 64 eq' mv' heq' hmv' in
+    let hxh : xh < two64 = bit_or-lt-two-pow 64 _ eq' (mod-lt _ {m = two64} (zero-lt-suc 18446744073709551615)) heq' in
+    let hpm0 : bit_and mv' pv' ≡ 0 = bit_and_comm mv' pv' ∙ hpv_mv in
+    let e_ph_mv : mv' ≡ mv' % two64 = sym (mod-eq_of_lt hmv') in
+    let e_ph_pv : pv' ≡ pv' % two64 = sym (mod-eq_of_lt hpv') in
+    let e_ph : ph ≡ bor_u64 mv' (bnot_u64 (bor_u64 xh pv')) =
+        ap₂ (λ a b. bit_or a (bnot_u64 (bit_or (xh % two64) b) % two64)) e_ph_mv e_ph_pv in
+    let e_mh : mh ≡ band_u64 pv' xh =
+        ap (λ b. bit_and b (xh % two64)) e_ph_pv in
+    let h_ph_mh : band_u64 ph mh ≡ 0 =
+        ap₂ band_u64 e_ph e_mh ∙ myers_disjoint_core mv' pv' xh hmv' hpv' hxh hpm0 in
+    let hph_lt : ph < two64 =
+        bit_or-lt-two-pow 64 mv' _ hmv' (mod-lt _ {m = two64} (zero-lt-suc 18446744073709551615)) in
+    let hmh_lt : mh < two64 = bit_and_lt64 pv' _ hpv' in
+    let h_ph_mh_raw : bit_and ph mh ≡ 0 =
+        sym (ap₂ bit_and (mod-eq_of_lt hph_lt) (mod-eq_of_lt hmh_lt)) ∙ h_ph_mh in
+    let h_phs_lt : ph_s < two64 =
+        bit_or-lt-two-pow 64 _ 1 (mod-lt _ {m = two64} (zero-lt-suc 18446744073709551615)) omega in
+    let h_mhs_lt : mh_s < two64 = mod-lt _ {m = two64} (zero-lt-suc 18446744073709551615) in
+    let h_shift_disj : bit_and mh_s ph_s ≡ 0 = myers_shift_disjoint ph mh hph_lt hmh_lt h_ph_mh_raw in
+    let h_pv_mv_next : band_u64 pv_n mv_n ≡ 0 =
+        myers_disjoint_core mh_s ph_s xv h_mhs_lt h_phs_lt hxv h_shift_disj in
+    let bit_xh : (i : ℕ) → i < 64 → test_bit xh i ≡ (test_bit eq i || carry_from pv' eq' false i) =
+        λ i hi.
+          let e_sum_mod : (bit_and eq' pv' + pv) % two64 ≡ (bit_and eq' pv' + pv' + 0) % two64 = omega in
+          let e_sum : test_bit (add_u64_wrap (band_u64 eq pv) pv) i
+                    ≡ test_bit (bit_and eq' pv' + pv' + 0) i =
+              ap (λ x. test_bit x i) e_sum_mod
+              ∙ test_bit_mod64 _ i hi in
+          let e1 : test_bit xh i
+                 ≡ test_bit (bit_or (bit_xor (bit_and eq' pv' + pv' + 0) pv') eq') i =
+              test_bit-bit_or _ eq' i
+              ∙ ap₂ (λ a b. a || b)
+                  (test_bit_mod64 _ i hi
+                   ∙ test_bit-bit_xor _ pv' i
+                   ∙ ap₂ (λ a b. not (beq a b)) (test_bit_mod64 _ i hi ∙ e_sum) refl
+                   ∙ sym (test_bit-bit_xor _ pv' i))
+                  refl
+              ∙ sym (test_bit-bit_or _ eq' i) in
+          e1 ∙ myers_xh_raw_bit pv' eq' false i ∙ ap (λ b. b || carry_from pv' eq' false i) (test_bit_mod64 eq i hi) in
+    let bit_mh : (i : ℕ) → i < 64 → test_bit mh i ≡ (test_bit pv i && (test_bit eq i || carry_from pv' eq' false i)) =
+        λ i hi.
+          test_bit-bit_and pv' (xh % two64) i
+          ∙ ap₂ (λ a b. a && b) (test_bit_mod64 pv i hi) (test_bit_mod64 xh i hi ∙ bit_xh i hi) in
+    let bit_ph : (i : ℕ) → i < 64 → test_bit ph i ≡ (test_bit mv i || not ((test_bit eq i || carry_from pv' eq' false i) || test_bit pv i)) =
+        λ i hi.
+          test_bit-bit_or mv' _ i
+          ∙ ap₂ (λ a b. a || b)
+              (test_bit_mod64 mv i hi)
+              (test_bit_mod64 _ i hi
+               ∙ test_bit-bit_not 64 _ i
+               ∙ ap₂ (λ c d. c && not d)
+                   ((ltb-eq-true_iff i 64).1 hi)
+                   (test_bit-bit_or (xh % two64) pv' i
+                    ∙ ap₂ (λ a b. a || b) (test_bit_mod64 xh i hi ∙ bit_xh i hi) (test_bit_mod64 pv i hi))) in
+    let bit_mh_in : (i : ℕ) → i < 64 → specs.in_mh_bit mh i ≡ carry_from pv' eq' false i =
+        in_mh_eq_carry pv eq mh bit_mh in
+    let bit_phs : (i : ℕ) → i < 64 → test_bit ph_s i ≡ specs.in_ph_bit ph i =
+        test_bit_phs ph in
+    let bit_mhs : (i : ℕ) → i < 64 → test_bit mh_s i ≡ specs.in_mh_bit mh i =
+        test_bit_mhs mh in
+    let bit_xv : (i : ℕ) → i < 64 → test_bit xv i ≡ (test_bit eq i || test_bit mv i) =
+        λ i hi.
+          test_bit-bit_or eq' mv' i ∙ ap₂ (λ a b. a || b) (test_bit_mod64 eq i hi) (test_bit_mod64 mv i hi) in
+    let bit_pvn : (i : ℕ) → i < 64 → test_bit pv_n i ≡ (specs.in_mh_bit mh i || not ((test_bit eq i || test_bit mv i) || specs.in_ph_bit ph i)) =
+        λ i hi.
+          test_bit-bit_or (mh_s % two64) _ i
+          ∙ ap₂ (λ a b. a || b)
+              (test_bit_mod64 mh_s i hi ∙ bit_mhs i hi)
+              (test_bit_mod64 _ i hi
+               ∙ test_bit-bit_not 64 _ i
+               ∙ ap₂ (λ c d. c && not d)
+                   ((ltb-eq-true_iff i 64).1 hi)
+                   (test_bit-bit_or (xv % two64) (ph_s % two64) i
+                    ∙ ap₂ (λ a b. a || b) (test_bit_mod64 xv i hi ∙ bit_xv i hi) (test_bit_mod64 ph_s i hi ∙ bit_phs i hi))) in
+    let bit_mvn : (i : ℕ) → i < 64 → test_bit mv_n i ≡ (specs.in_ph_bit ph i && (test_bit eq i || test_bit mv i)) =
+        λ i hi.
+          test_bit-bit_and (ph_s % two64) (xv % two64) i
+          ∙ ap₂ (λ a b. a && b) (test_bit_mod64 ph_s i hi ∙ bit_phs i hi) (test_bit_mod64 xv i hi ∙ bit_xv i hi) in
+    let lev_row : (i : ℕ) → i < 64 → specs.MyersLevRow pv mv eq pv_n mv_n ph mh i =
+        λ i hi.
+          let h_in_disj : (test_bit pv i && test_bit mv i) ≡ false =
+              sym (ap₂ (λ a b. a && b) (test_bit_mod64 pv i hi) (test_bit_mod64 mv i hi))
+              ∙ sym (test_bit-bit_and pv' mv' i)
+              ∙ ap (λ x. test_bit x i) hpv_mv
+              ∙ zero-test_bit i in
+          let h_hin_disj : (specs.in_ph_bit ph i && specs.in_mh_bit mh i) ≡ false =
+              sym (ap₂ (λ a b. a && b) (bit_phs i hi) (bit_mhs i hi))
+              ∙ sym (test_bit-bit_and ph_s mh_s i)
+              ∙ ap (λ x. test_bit x i) (bit_and_comm ph_s mh_s ∙ h_shift_disj)
+              ∙ zero-test_bit i in
+          let (e_dh, e_dv) =
+              myers_cell_truth (test_bit pv i) (test_bit mv i) (test_bit eq i)
+                (specs.in_ph_bit ph i) (specs.in_mh_bit mh i) h_in_disj h_hin_disj in
+          let e_ph_bit : test_bit ph i ≡ (test_bit mv i || not ((test_bit eq i || specs.in_mh_bit mh i) || test_bit pv i)) =
+              bit_ph i hi ∙ ap (λ c. test_bit mv i || not ((test_bit eq i || c) || test_bit pv i)) (sym (bit_mh_in i hi)) in
+          let e_mh_bit : test_bit mh i ≡ (test_bit pv i && (test_bit eq i || specs.in_mh_bit mh i)) =
+              bit_mh i hi ∙ ap (λ c. test_bit pv i && (test_bit eq i || c)) (sym (bit_mh_in i hi)) in
+          (ap₂ specs.bool_delta e_ph_bit e_mh_bit ∙ e_dh,
+           ap₂ specs.bool_delta (bit_pvn i hi) (bit_mvn i hi) ∙ e_dv) in
+    (h_ph_mh, h_pv_mv_next, lev_row)
+
+-- ---- 7. Myers score delta bounds (`-1 <= delta <= 1`) & exact bit-mask equivalence
+
+not_eqb_cond_pos : (b : Bool) → (p : ℕ) → 0 < p → not (eqb (cond b p 0) 0) ≡ b
+not_eqb_cond_pos true p hp =
+    ap not ((eqb-eq-false_iff p 0).1 (λ h. absurd (omega only (hp, h))))
+not_eqb_cond_pos false _ _ = refl
+
+band_u64_pow2_nz : (x k : ℕ) → k < 64 → not (eqb (band_u64 x (2 ^ k)) 0) ≡ test_bit x k
+band_u64_pow2_nz x k hk =
+    let hk_lt : 2 ^ k < two64 = two-pow-lt-two-pow k 64 hk in
+    let e_band : band_u64 x (2 ^ k) ≡ cond (test_bit x k) (2 ^ k) 0 =
+        ap (bit_and (x % two64)) (mod-eq_of_lt hk_lt)
+        ∙ bit_and-two-pow k (x % two64)
+        ∙ ap (λ b. cond b (2 ^ k) 0) (test_bit_mod64 x k hk) in
+    ap (λ v. not (eqb v 0)) e_band ∙ not_eqb_cond_pos (test_bit x k) (2 ^ k) (two-pow-pos k)
+
+pub myers_score_delta_proof : needs.myers_score_delta-goal
+unfolding model.myers_score_delta
+myers_score_delta_proof ph mh last_bit =
+    let bnds = go1 (not (eqb (band_u64 ph last_bit) 0)) in
+    (bnds.0, bnds.1, exact_k)
+  where
+    go2 : (b2 : Bool) → (negsuc 0 ≤ℤ cond b2 (negsuc 0) (pos 0)) × (cond b2 (negsuc 0) (pos 0) ≤ℤ pos 1)
+    go2 true = (record { by_parts = omega }, record { by_parts = omega })
+    go2 false = (record { by_parts = omega }, record { by_parts = omega })
+    go1 : (b1 : Bool) →
+        let r = cond b1 (pos 1) (cond (not (eqb (band_u64 mh last_bit) 0)) (negsuc 0) (pos 0)) in
+        (negsuc 0 ≤ℤ r) × (r ≤ℤ pos 1)
+    go1 true = (record { by_parts = omega }, record { by_parts = omega })
+    go1 false = go2 (not (eqb (band_u64 mh last_bit) 0))
+    exact_k : (k : ℕ) → k < 64 → last_bit ≡ 2 ^ k
+        → cond (not (eqb (band_u64 ph last_bit) 0)) (pos 1)
+               (cond (not (eqb (band_u64 mh last_bit) 0)) (negsuc 0) (pos 0))
+          ≡ specs.bool_delta (test_bit ph k) (test_bit mh k)
+    exact_k k hk hlb =
+        let e1 : not (eqb (band_u64 ph last_bit) 0) ≡ test_bit ph k =
+            ap (λ lb. not (eqb (band_u64 ph lb) 0)) hlb ∙ band_u64_pow2_nz ph k hk in
+        let e2 : not (eqb (band_u64 mh last_bit) 0) ≡ test_bit mh k =
+            ap (λ lb. not (eqb (band_u64 mh lb) 0)) hlb ∙ band_u64_pow2_nz mh k hk in
+        ap₂ specs.bool_delta e1 e2
+
+-- ---- 8. 8-wide AVX-512 Myers Peq selector and 512-cell advance proofs
+
+shr_u64_63_bit : (x : ℕ) → shr_u64 x 63 ≡ cond (test_bit x 63) 1 0
+shr_u64_63_bit x =
+    let q = (x % two64) / two63 in
+    let eb : test_bit x 63 ≡ eqb (q % 2) 1 =
+        sym (test_bit_mod64 x 63 omega)
+        ∙ sym (test_bit-div-two-pow 63 (x % two64) 0)
+        ∙ test_bit-zero q in
+    go (eqb (q % 2) 1) refl ∙ ap (λ b. cond b 1 0) (sym eb)
+  where
+    go : (c : Bool) → c ≡ eqb (((x % two64) / two63) % 2) 1 → (x % two64) / two63 ≡ cond c 1 0
+    go true e = omega only ((eqb-eq-true_iff _ 1).0 (sym e))
+    go false e = omega only ((eqb-eq-false_iff _ 1).0 (sym e))
+
+sign_bit_i64_eq_test63 : (w : ℕ) → ltb_ℤ (wrap_i64 (pos w)) (pos 0) ≡ test_bit w 63
+sign_bit_i64_eq_test63 w =
+    let eb : test_bit w 63 ≡ eqb (((w % two64) / two63) % 2) 1 =
+        sym (test_bit_mod64 w 63 omega)
+        ∙ sym (test_bit-div-two-pow 63 (w % two64) 0)
+        ∙ test_bit-zero ((w % two64) / two63) in
+    go (ltb (w % two64) two63) refl ∙ sym eb
+  where
+    go : (c : Bool) → c ≡ ltb (w % two64) two63
+        → ltb_ℤ (cond c (pos (w % two64)) (difference (w % two64) two64)) (pos 0)
+          ≡ eqb (((w % two64) / two63) % 2) 1
+    go true e =
+        let h : w % two64 < two63 = (ltb-eq-true_iff _ _).0 (sym e) in
+        (leb-eq-false_iff (suc (w % two64 + 0)) 0).1 omega
+        ∙ sym ((eqb-eq-false_iff _ 1).1 (omega only h))
+    go false e =
+        let h : two63 ≤ w % two64 = (ltb-eq-false_iff _ _).0 (sym e) in
+        let e_diff : difference (w % two64) two64 ≡ negsuc (two64 - suc (w % two64)) =
+            rw ((leb-eq-false_iff two64 (w % two64)).1 omega) refl in
+        ap (λ z. ltb_ℤ z (pos 0)) e_diff
+        ∙ (leb-eq-true_iff 1 (0 + suc (two64 - suc (w % two64)))).1 omega
+        ∙ sym ((eqb-eq-true_iff _ 1).1 (omega only h))
+
+pub myers_eq_select_proof : needs.myers_eq_select-goal
+unfolding model.myers_eq_select
+myers_eq_select_proof p0 p1 p2 p3 w0 w1 _ =
+    ap₂ (λ b0 b1. cond b1 (cond b0 p3 p2) (cond b0 p1 p0))
+        (sign_bit_i64_eq_test63 w0) (sign_bit_i64_eq_test63 w1)
+
+pub myers_eq_select8_proof : needs.myers_eq_select8-goal
+unfolding model.myers_eq_select8 model.myers_eq_select
+myers_eq_select8_proof p0 p1 p2 p3 w0 w1 (h0, h1, h2, h3) =
+    (myers_eq_select_proof p0.l0 p1.l0 p2.l0 p3.l0 w0.l0 w1.l0 (h0.0, h1.0, h2.0, h3.0),
+     myers_eq_select_proof p0.l1 p1.l1 p2.l1 p3.l1 w0.l1 w1.l1 (h0.1, h1.1, h2.1, h3.1),
+     myers_eq_select_proof p0.l2 p1.l2 p2.l2 p3.l2 w0.l2 w1.l2 (h0.2, h1.2, h2.2, h3.2),
+     myers_eq_select_proof p0.l3 p1.l3 p2.l3 p3.l3 w0.l3 w1.l3 (h0.3, h1.3, h2.3, h3.3),
+     myers_eq_select_proof p0.l4 p1.l4 p2.l4 p3.l4 w0.l4 w1.l4 (h0.4, h1.4, h2.4, h3.4),
+     myers_eq_select_proof p0.l5 p1.l5 p2.l5 p3.l5 w0.l5 w1.l5 (h0.5, h1.5, h2.5, h3.5),
+     myers_eq_select_proof p0.l6 p1.l6 p2.l6 p3.l6 w0.l6 w1.l6 (h0.6, h1.6, h2.6, h3.6),
+     myers_eq_select_proof p0.l7 p1.l7 p2.l7 p3.l7 w0.l7 w1.l7 (h0.7, h1.7, h2.7, h3.7))
+
+myers_score_step_exact : (sc ph mh : ℕ) → band_u64 ph mh ≡ 0
+    → (test_bit mh 63 ≡ true → 1 ≤ sc) → sc + 1 < two64
+    → pos (sub_u64_wrap (add_u64_wrap sc (shr_u64 ph 63)) (shr_u64 mh 63))
+      ≡ pos sc +ℤ specs.bool_delta (test_bit ph 63) (test_bit mh 63)
+myers_score_step_exact sc ph mh hph_mh hge1 hhi =
+    let h_disj63 : (test_bit ph 63 && test_bit mh 63) ≡ false =
+        sym (ap₂ (λ a b. a && b) (test_bit_mod64 ph 63 omega) (test_bit_mod64 mh 63 omega))
+        ∙ sym (test_bit-bit_and (ph % two64) (mh % two64) 63)
+        ∙ ap (λ v. test_bit v 63) hph_mh
+        ∙ zero-test_bit 63 in
+    let e_rhs = ap₂ (λ a b. pos (sub_u64_wrap (add_u64_wrap sc a) b))
+        (shr_u64_63_bit ph) (shr_u64_63_bit mh) in
+    e_rhs ∙ go (test_bit ph 63) (test_bit mh 63) h_disj63 hge1
+  where
+    go : (bp bm : Bool) → (bp && bm) ≡ false → (bm ≡ true → 1 ≤ sc)
+        → pos (sub_u64_wrap (add_u64_wrap sc (cond bp 1 0)) (cond bm 1 0))
+          ≡ pos sc +ℤ specs.bool_delta bp bm
+    go false false _ _ = ap pos (omega only hhi)
+    go true false _ _ = ap pos (omega only hhi)
+    go false true _ h1 =
+        let hsc1 : 1 ≤ sc = h1 refl in
+        ap pos (omega only (hsc1, hhi)) ∙ sym (diff_eq_pos sc 1 hsc1)
+    go true true hbot _ = absurd (true≢false hbot)
+
+myers_adv_lane : (pv mv sc eq : ℕ) → band_u64 pv mv ≡ 0
+    → let st = model.myers_step64 pv mv eq in
+      specs.MyersAdvanceLaneOk pv mv sc eq st.0 st.1 (sub_u64_wrap (add_u64_wrap sc (shr_u64 st.2 63)) (shr_u64 st.3 63))
+unfolding model.myers_step64
+myers_adv_lane pv mv sc eq hdisj =
+    let (hph_mh, hnext, hlev) = myers_step64_proof pv mv eq hdisj in
+    let xh = bor_u64 (bxor_u64 (add_u64_wrap (band_u64 eq pv) pv) pv) eq in
+    let ph = bor_u64 mv (bnot_u64 (bor_u64 xh pv)) in
+    let mh = band_u64 pv xh in
+    (hnext,
+     hph_mh,
+     mod-lt _ (zero-lt-suc 18446744073709551615),
+     λ hge1 hhi. myers_score_step_exact sc ph mh hph_mh hge1 hhi,
+     hlev)
+
+pub myers_advance8_proof : needs.myers_advance8-goal
+unfolding model.myers_advance8 model.myers_step64
+myers_advance8_proof st eq (h0, h1, h2, h3, h4, h5, h6, h7) =
+    (myers_adv_lane st.pv.l0 st.mv.l0 st.score.l0 eq.l0 h0,
+     myers_adv_lane st.pv.l1 st.mv.l1 st.score.l1 eq.l1 h1,
+     myers_adv_lane st.pv.l2 st.mv.l2 st.score.l2 eq.l2 h2,
+     myers_adv_lane st.pv.l3 st.mv.l3 st.score.l3 eq.l3 h3,
+     myers_adv_lane st.pv.l4 st.mv.l4 st.score.l4 eq.l4 h4,
+     myers_adv_lane st.pv.l5 st.mv.l5 st.score.l5 eq.l5 h5,
+     myers_adv_lane st.pv.l6 st.mv.l6 st.score.l6 eq.l6 h6,
+     myers_adv_lane st.pv.l7 st.mv.l7 st.score.l7 eq.l7 h7)
+
+pub verified : needs.AllVerified
+verified = record {
+  dna_comp_2bit_ok = dna_comp_2bit_proof;
+  dna_revcomp_ok = dna_revcomp_proof;
+  gc_count_ok = gc_count_proof;
+  sat_add_i16_checked_ok = sat_add_i16_checked_proof;
+  sw_cell_scalar_ok = sw_cell_scalar_proof;
+  sw_cell_u8_fast_ok = sw_cell_u8_fast_proof;
+  sw_step64_u8_ok = sw_step64_u8_proof;
+  sw_step32_i16_ok = sw_step32_i16_proof;
+  myers_step64_ok = myers_step64_proof;
+  myers_score_delta_ok = myers_score_delta_proof;
+  myers_eq_select_ok = myers_eq_select_proof;
+  myers_eq_select8_ok = myers_eq_select8_proof;
+  myers_advance8_ok = myers_advance8_proof
+}

@@ -1,0 +1,50 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use neg, 𝟘, ◌//◌
+
+-- Contractive decay factor in [0, 1]
+abbrev pub ValidDecay : Float → Type 0
+ValidDecay x = F32InRange 𝟘 (1 // 1) x
+
+-- Multiplicative Hyena gate in [-1, 1]
+abbrev pub ValidGate : Float → Type 0
+ValidGate x = F32InRange (neg (1 // 1)) (1 // 1) x
+
+-- Normalized spectral component in [-8, 8]
+abbrev pub ValidSpec : Float → Type 0
+ValidSpec x = F32InRange (neg (8 // 1)) (8 // 1) x
+
+-- Signal / butterfly input in [-64, 64]
+abbrev pub ValidSig : Float → Type 0
+ValidSig x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+-- Bounded butterfly / spectral product output in [-256, 256]
+abbrev pub ValidOut : Float → Type 0
+ValidOut x = F32InRange (neg (256 // 1)) (256 // 1) x
+
+-- Non-negative sequence index / length in [0, 16384]
+abbrev pub ValidIdx : Float → Type 0
+ValidIdx x = F32InRange 𝟘 (16384 // 1) x
+
+-- 16-lane predicates for AVX-512 SIMD Hyena gate
+abbrev pub ValidSig16 : F32x16 → Type 0
+ValidSig16 v =
+    ValidSig (v.l0) × ValidSig (v.l1)
+  × ValidSig (v.l2) × ValidSig (v.l3)
+  × ValidSig (v.l4) × ValidSig (v.l5)
+  × ValidSig (v.l6) × ValidSig (v.l7)
+  × ValidSig (v.l8) × ValidSig (v.l9)
+  × ValidSig (v.l10) × ValidSig (v.l11)
+  × ValidSig (v.l12) × ValidSig (v.l13)
+  × ValidSig (v.l14) × ValidSig (v.l15)
+
+abbrev pub ValidGate16 : F32x16 → Type 0
+ValidGate16 v =
+    ValidGate (v.l0) × ValidGate (v.l1)
+  × ValidGate (v.l2) × ValidGate (v.l3)
+  × ValidGate (v.l4) × ValidGate (v.l5)
+  × ValidGate (v.l6) × ValidGate (v.l7)
+  × ValidGate (v.l8) × ValidGate (v.l9)
+  × ValidGate (v.l10) × ValidGate (v.l11)
+  × ValidGate (v.l12) × ValidGate (v.l13)
+  × ValidGate (v.l14) × ValidGate (v.l15)

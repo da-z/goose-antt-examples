@@ -1,0 +1,76 @@
+{
+  "name": "wfa_align",
+  "entry": "main.goose",
+  "sources": ["wfa_core.goose"],
+  "spec-mounts": {
+    "WfaSpec": "specs"
+  },
+  "spec-imports": [
+    "from WfaSpec use All16Alpha, All16M, AlphaOk, MDom, ValidOffset, ValidOffset16, ValidScore, ValidSpan, ValidSpan16",
+    "from RattleIntegers.Integer use pos, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": false,
+  "model-fns": [
+    "wfa_next_i",
+    "wfa_next_d",
+    "wfa_next_m",
+    "wfa_next_m16",
+    "chain_alpha",
+    "chain_gap_diff",
+    "chain_step_score",
+    "chain_alpha16"
+  ],
+  "contracts": [
+    {
+      "func": "wfa_next_i",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidOffset m_open × ValidOffset i_ext",
+      "ensures-antt": "((m_open +ℤ pos 1) ≤ℤ result) × ((i_ext +ℤ pos 1) ≤ℤ result)"
+    },
+    {
+      "func": "wfa_next_d",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidOffset m_open × ValidOffset d_ext",
+      "ensures-antt": "(m_open ≤ℤ result) × (d_ext ≤ℤ result)"
+    },
+    {
+      "func": "wfa_next_m",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidOffset m_sub × ValidOffset ins × ValidOffset del",
+      "ensures-antt": "MDom m_sub ins del result"
+    },
+    {
+      "func": "wfa_next_m16",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidOffset16 m_sub × ValidOffset16 ins × ValidOffset16 del",
+      "ensures-antt": "All16M m_sub ins del result × (result.l0 ≡ model.wfa_next_m m_sub.l0 ins.l0 del.l0) × (result.l15 ≡ model.wfa_next_m m_sub.l15 ins.l15 del.l15)"
+    },
+    {
+      "func": "chain_alpha",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidSpan dq × ValidSpan dr × ValidSpan w",
+      "ensures-antt": "AlphaOk dq dr w result"
+    },
+    {
+      "func": "chain_gap_diff",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidSpan dq × ValidSpan dr",
+      "ensures-antt": "(pos 0 ≤ℤ result) × (result ≡ model.chain_gap_diff dr dq)"
+    },
+    {
+      "func": "chain_step_score",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidScore prev_f × ValidSpan dq × ValidSpan dr × ValidSpan w × ValidSpan pen",
+      "ensures-antt": "(result ≤ℤ prev_f +ℤ w) × (prev_f -ℤ pen ≤ℤ result)"
+    },
+    {
+      "func": "chain_alpha16",
+      "file": "wfa_core.goose",
+      "requires-antt": "ValidSpan16 dq × ValidSpan16 dr × ValidSpan16 w",
+      "ensures-antt": "All16Alpha dq dr w result × (result.l0 ≡ model.chain_alpha dq.l0 dr.l0 w.l0) × (result.l15 ≡ model.chain_alpha dq.l15 dr.l15 w.l15)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

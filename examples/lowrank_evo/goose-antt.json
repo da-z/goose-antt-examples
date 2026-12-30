@@ -1,0 +1,61 @@
+{
+  "name": "lowrank_evo",
+  "entry": "main.goose",
+  "sources": ["lre_core.goose"],
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "LowrankEvoSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, ◌≤◌",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from LowrankEvoSpec use ValidFactor, ValidSign, ValidInvNorm, ValidAcc, ValidOut, ValidScaleOut, ValidNorm2, ValidErrSq, ValidAcc16, ValidFactor16, ValidOut16"
+  ],
+  "proofs-dir": "proofs",
+  "contracts": [
+    {
+      "func": "lre_sketch_step",
+      "requires-antt": "ValidAcc acc × ValidSign sign × ValidFactor x",
+      "ensures-antt": "ValidOut result × (val x ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "func": "lre_orth_step",
+      "requires-antt": "ValidAcc v × ValidFactor proj × ValidFactor q",
+      "ensures-antt": "ValidOut result × (val proj ≡ 𝟘 → val result ≡ val v)"
+    },
+    {
+      "func": "lre_vec_scale",
+      "requires-antt": "ValidFactor v × ValidInvNorm inv_norm",
+      "ensures-antt": "ValidScaleOut result × (val v ≡ 𝟘 → val result ≡ 𝟘)"
+    },
+    {
+      "func": "lre_rank_mac",
+      "requires-antt": "ValidAcc acc × ValidFactor w × ValidFactor v",
+      "ensures-antt": "ValidOut result × (val w ≡ 𝟘 → val result ≡ val acc)"
+    },
+    {
+      "func": "lre_resid_var",
+      "requires-antt": "ValidNorm2 b_norm2 × ValidNorm2 v_norm2",
+      "ensures-antt": "ValidNorm2 result"
+    },
+    {
+      "func": "lre_frob_bound",
+      "requires-antt": "ValidNorm2 a_norm2 × ValidNorm2 resid_var",
+      "ensures-antt": "ValidErrSq result"
+    },
+    {
+      "func": "lre_rank_ok",
+      "requires-antt": "ValidErrSq err_bound_sq × ValidErrSq tol_sq",
+      "ensures-antt": "result ≡ true → val err_bound_sq ≤ val tol_sq"
+    },
+    {
+      "func": "lre_rank_mac16",
+      "requires-antt": "ValidAcc16 acc × ValidFactor16 w × ValidFactor v",
+      "ensures-antt": "ValidOut16 result"
+    }
+  ]
+}

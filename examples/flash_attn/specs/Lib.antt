@@ -1,0 +1,45 @@
+-- Domain specifications for Online-Softmax FlashAttention-2 (Dao 2023).
+
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleFloats.Value use val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌//◌, ◌≤◌, neg
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = F32InRange lo hi x
+
+abbrev pub UnitF32 : Float → Type 0
+UnitF32 x = F32InRange 𝟘 𝟙 x
+
+abbrev pub ValidScore : Float → Type 0
+ValidScore x = F32InRange (neg (1024 // 1)) (64 // 1) x
+
+abbrev pub ValidPos : Float → Type 0
+ValidPos x = F32InRange 𝟘 (4096 // 1) x
+
+abbrev pub AllValidScore16 : F32x16 → Type 0
+AllValidScore16 v =
+    ValidScore v.l0 × ValidScore v.l1 × ValidScore v.l2 × ValidScore v.l3
+    × ValidScore v.l4 × ValidScore v.l5 × ValidScore v.l6 × ValidScore v.l7
+    × ValidScore v.l8 × ValidScore v.l9 × ValidScore v.l10 × ValidScore v.l11
+    × ValidScore v.l12 × ValidScore v.l13 × ValidScore v.l14 × ValidScore v.l15
+
+abbrev pub AllMaxEq16 : (Float → Float → Float) → F32x16 → F32x16 → F32x16 → Type 0
+AllMaxEq16 f a b res =
+    (res.l0 ≡ f a.l0 b.l0) × (val a.l0 ≤ val res.l0) × (val b.l0 ≤ val res.l0)
+    × (res.l1 ≡ f a.l1 b.l1) × (val a.l1 ≤ val res.l1) × (val b.l1 ≤ val res.l1)
+    × (res.l2 ≡ f a.l2 b.l2) × (val a.l2 ≤ val res.l2) × (val b.l2 ≤ val res.l2)
+    × (res.l3 ≡ f a.l3 b.l3) × (val a.l3 ≤ val res.l3) × (val b.l3 ≤ val res.l3)
+    × (res.l4 ≡ f a.l4 b.l4) × (val a.l4 ≤ val res.l4) × (val b.l4 ≤ val res.l4)
+    × (res.l5 ≡ f a.l5 b.l5) × (val a.l5 ≤ val res.l5) × (val b.l5 ≤ val res.l5)
+    × (res.l6 ≡ f a.l6 b.l6) × (val a.l6 ≤ val res.l6) × (val b.l6 ≤ val res.l6)
+    × (res.l7 ≡ f a.l7 b.l7) × (val a.l7 ≤ val res.l7) × (val b.l7 ≤ val res.l7)
+    × (res.l8 ≡ f a.l8 b.l8) × (val a.l8 ≤ val res.l8) × (val b.l8 ≤ val res.l8)
+    × (res.l9 ≡ f a.l9 b.l9) × (val a.l9 ≤ val res.l9) × (val b.l9 ≤ val res.l9)
+    × (res.l10 ≡ f a.l10 b.l10) × (val a.l10 ≤ val res.l10) × (val b.l10 ≤ val res.l10)
+    × (res.l11 ≡ f a.l11 b.l11) × (val a.l11 ≤ val res.l11) × (val b.l11 ≤ val res.l11)
+    × (res.l12 ≡ f a.l12 b.l12) × (val a.l12 ≤ val res.l12) × (val b.l12 ≤ val res.l12)
+    × (res.l13 ≡ f a.l13 b.l13) × (val a.l13 ≤ val res.l13) × (val b.l13 ≤ val res.l13)
+    × (res.l14 ≡ f a.l14 b.l14) × (val a.l14 ≤ val res.l14) × (val b.l14 ≤ val res.l14)
+    × (res.l15 ≡ f a.l15 b.l15) × (val a.l15 ≤ val res.l15) × (val b.l15 ≤ val res.l15)

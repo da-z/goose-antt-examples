@@ -1,0 +1,57 @@
+-- Long-read WFA2 & Minimap2 anchor chaining specifications (zero axioms).
+
+from GooseLogic.Vectors use I32x16
+from RattleIntegers.Integer use ℤ, negative, pos, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌
+
+abbrev pub InI32Range : ℤ → ℤ → ℤ → Type 0
+InI32Range lo hi x = (lo ≤ℤ x) × (x ≤ℤ hi)
+
+abbrev pub ValidOffset : ℤ → Type 0
+ValidOffset x = InI32Range (negative 1048576) (pos 1048576) x
+
+abbrev pub ValidSpan : ℤ → Type 0
+ValidSpan x = InI32Range (pos 0) (pos 65536) x
+
+abbrev pub ValidScore : ℤ → Type 0
+ValidScore x = InI32Range (negative 10000000) (pos 10000000) x
+
+abbrev pub All16 : (ℤ → Type 0) → I32x16 → Type 0
+All16 P v =
+  P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidOffset16 : I32x16 → Type 0
+ValidOffset16 v = All16 ValidOffset v
+
+abbrev pub ValidSpan16 : I32x16 → Type 0
+ValidSpan16 v = All16 ValidSpan v
+
+abbrev pub MDom : ℤ → ℤ → ℤ → ℤ → Type 0
+MDom ms ins del r = ((ms +ℤ pos 1) ≤ℤ r) × (ins ≤ℤ r) × (del ≤ℤ r)
+
+abbrev pub AlphaOk : ℤ → ℤ → ℤ → ℤ → Type 0
+AlphaOk dq dr w r = (pos 0 ≤ℤ r) × (r ≤ℤ dq) × (r ≤ℤ dr) × (r ≤ℤ w)
+
+abbrev pub All16M : I32x16 → I32x16 → I32x16 → I32x16 → Type 0
+All16M a b c r =
+  MDom a.l0 b.l0 c.l0 r.l0 × MDom a.l1 b.l1 c.l1 r.l1
+  × MDom a.l2 b.l2 c.l2 r.l2 × MDom a.l3 b.l3 c.l3 r.l3
+  × MDom a.l4 b.l4 c.l4 r.l4 × MDom a.l5 b.l5 c.l5 r.l5
+  × MDom a.l6 b.l6 c.l6 r.l6 × MDom a.l7 b.l7 c.l7 r.l7
+  × MDom a.l8 b.l8 c.l8 r.l8 × MDom a.l9 b.l9 c.l9 r.l9
+  × MDom a.l10 b.l10 c.l10 r.l10 × MDom a.l11 b.l11 c.l11 r.l11
+  × MDom a.l12 b.l12 c.l12 r.l12 × MDom a.l13 b.l13 c.l13 r.l13
+  × MDom a.l14 b.l14 c.l14 r.l14 × MDom a.l15 b.l15 c.l15 r.l15
+
+abbrev pub All16Alpha : I32x16 → I32x16 → I32x16 → I32x16 → Type 0
+All16Alpha dq dr w r =
+  AlphaOk dq.l0 dr.l0 w.l0 r.l0 × AlphaOk dq.l1 dr.l1 w.l1 r.l1
+  × AlphaOk dq.l2 dr.l2 w.l2 r.l2 × AlphaOk dq.l3 dr.l3 w.l3 r.l3
+  × AlphaOk dq.l4 dr.l4 w.l4 r.l4 × AlphaOk dq.l5 dr.l5 w.l5 r.l5
+  × AlphaOk dq.l6 dr.l6 w.l6 r.l6 × AlphaOk dq.l7 dr.l7 w.l7 r.l7
+  × AlphaOk dq.l8 dr.l8 w.l8 r.l8 × AlphaOk dq.l9 dr.l9 w.l9 r.l9
+  × AlphaOk dq.l10 dr.l10 w.l10 r.l10 × AlphaOk dq.l11 dr.l11 w.l11 r.l11
+  × AlphaOk dq.l12 dr.l12 w.l12 r.l12 × AlphaOk dq.l13 dr.l13 w.l13 r.l13
+  × AlphaOk dq.l14 dr.l14 w.l14 r.l14 × AlphaOk dq.l15 dr.l15 w.l15 r.l15

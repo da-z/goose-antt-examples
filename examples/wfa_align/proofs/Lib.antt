@@ -1,0 +1,297 @@
+-- Zero-axiom AnTT proofs for `examples/wfa_align`:
+-- WFA2 affine wavefront recurrence (`wfa_next_i`, `wfa_next_d`, `wfa_next_m`, `wfa_next_m16`)
+-- and Minimap2 anchor chaining (`chain_alpha`, `chain_gap_diff`, `chain_step_score`, `chain_alpha16`).
+
+from GooseLogic.Words use add_i32_wrap, sub_i32_wrap, wrap_i32_id
+from RattleIntegers.Integer use leb_ℤ, neg_ℤ, negative, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use
+    eq_of_parts, negative_part-add, negative_part-neg, positive_part-add, positive_part-neg
+from native.Bool use leb-eq-false_iff, leb-eq-true_iff
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use WfaSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Integer order, min/max, and no-overflow i32 helpers
+
+z_le_refl : (x : ℤ) → x ≤ℤ x
+z_le_refl x = record { by_parts = omega }
+
+z_le_trans : (x y z : ℤ) → x ≤ℤ y → y ≤ℤ z → x ≤ℤ z
+z_le_trans x y z h1 h2 = record { by_parts = omega only (h1.by_parts, h2.by_parts) }
+
+z_le_of_leb_true : (x y : ℤ) → leb_ℤ x y ≡ true → x ≤ℤ y
+z_le_of_leb_true x y e = record { by_parts = (leb-eq-true_iff _ _).0 e }
+
+z_le_of_leb_false : (x y : ℤ) → leb_ℤ x y ≡ false → y ≤ℤ x
+z_le_of_leb_false x y e = record { by_parts = omega only ((leb-eq-false_iff _ _).0 e) }
+
+z_max_ge : (a b : ℤ) → let m = cond (leb_ℤ b a) a b in (a ≤ℤ m) × (b ≤ℤ m)
+z_max_ge a b = go (leb_ℤ b a) refl
+  where
+    go : (c : Bool) → c ≡ leb_ℤ b a → (a ≤ℤ cond c a b) × (b ≤ℤ cond c a b)
+    go true e = (z_le_refl a, z_le_of_leb_true b a (sym e))
+    go false e = (z_le_of_leb_false b a (sym e), z_le_refl b)
+
+z_min_le : (a b : ℤ) → let m = cond (leb_ℤ a b) a b in (m ≤ℤ a) × (m ≤ℤ b)
+z_min_le a b = go (leb_ℤ a b) refl
+  where
+    go : (c : Bool) → c ≡ leb_ℤ a b → (cond c a b ≤ℤ a) × (cond c a b ≤ℤ b)
+    go true e = (z_le_refl a, z_le_of_leb_true a b (sym e))
+    go false e = (z_le_of_leb_false a b (sym e), z_le_refl b)
+
+z_le_min : (lo a b : ℤ) → lo ≤ℤ a → lo ≤ℤ b → lo ≤ℤ cond (leb_ℤ a b) a b
+z_le_min lo a b ha hb = go (leb_ℤ a b)
+  where
+    go : (c : Bool) → lo ≤ℤ cond c a b
+    go true = ha
+    go false = hb
+
+z_add_mono_left : (a b c : ℤ) → a ≤ℤ b → (a +ℤ c) ≤ℤ (b +ℤ c)
+z_add_mono_left a b c h =
+    record {
+      by_parts = omega only (
+        h.by_parts,
+        positive_part-add a c, negative_part-add a c,
+        positive_part-add b c, negative_part-add b c)
+    }
+
+abbrev Safe32 : ℤ → Type 0
+Safe32 x = specs.InI32Range (negative 100000000) (pos 100000000) x
+
+safe_of_offset : (x : ℤ) → specs.ValidOffset x → Safe32 x
+safe_of_offset x (hlo, hhi) =
+    (record { by_parts = omega only hlo.by_parts }, record { by_parts = omega only hhi.by_parts })
+
+safe_of_span : (x : ℤ) → specs.ValidSpan x → Safe32 x
+safe_of_span x (hlo, hhi) =
+    (record { by_parts = omega only hlo.by_parts }, record { by_parts = omega only hhi.by_parts })
+
+safe_of_score : (x : ℤ) → specs.ValidScore x → Safe32 x
+safe_of_score x (hlo, hhi) =
+    (record { by_parts = omega only hlo.by_parts }, record { by_parts = omega only hhi.by_parts })
+
+safe_pos1 : Safe32 (pos 1)
+safe_pos1 = (record { by_parts = omega }, record { by_parts = omega })
+
+add_i32_safe : (a b : ℤ) → Safe32 a → Safe32 b → add_i32_wrap a b ≡ a +ℤ b
+add_i32_safe a b (alo, ahi) (blo, bhi) =
+    wrap_i32_id (a +ℤ b)
+      (record { by_parts = omega only (alo.by_parts, blo.by_parts, positive_part-add a b, negative_part-add a b) },
+       record { by_parts = omega only (ahi.by_parts, bhi.by_parts, positive_part-add a b, negative_part-add a b) })
+
+sub_i32_safe : (a b : ℤ) → Safe32 a → Safe32 b → sub_i32_wrap a b ≡ a -ℤ b
+sub_i32_safe a b (alo, ahi) (blo, bhi) =
+    wrap_i32_id (a -ℤ b)
+      (record {
+         by_parts = omega only (
+           alo.by_parts, bhi.by_parts,
+           positive_part-add a (neg_ℤ b),
+           negative_part-add a (neg_ℤ b),
+           positive_part-neg b, negative_part-neg b)
+       },
+       record {
+         by_parts = omega only (
+           ahi.by_parts, blo.by_parts,
+           positive_part-add a (neg_ℤ b),
+           negative_part-add a (neg_ℤ b),
+           positive_part-neg b, negative_part-neg b)
+       })
+
+z_max_safe : (a b : ℤ) → Safe32 a → Safe32 b → Safe32 (cond (leb_ℤ b a) a b)
+z_max_safe a b ha hb = go (leb_ℤ b a)
+  where
+    go : (c : Bool) → Safe32 (cond c a b)
+    go true = ha
+    go false = hb
+
+-- ---- 1. WFA2 scalar recurrences
+
+pub wfa_next_i_proof : needs.wfa_next_i-goal
+unfolding model.wfa_next_i
+wfa_next_i_proof m_open i_ext (hm, hi) =
+    let best = cond (leb_ℤ i_ext m_open) m_open i_ext in
+    let (h1, h2) = z_max_ge m_open i_ext in
+    let hwrap : add_i32_wrap best (pos 1) ≡ best +ℤ pos 1 =
+        add_i32_safe best (pos 1) (z_max_safe m_open i_ext (safe_of_offset m_open hm) (safe_of_offset i_ext hi)) safe_pos1 in
+    (subst (λ r. (m_open +ℤ pos 1) ≤ℤ r) (sym hwrap) (z_add_mono_left m_open best (pos 1) h1),
+     subst (λ r. (i_ext +ℤ pos 1) ≤ℤ r) (sym hwrap) (z_add_mono_left i_ext best (pos 1) h2))
+
+pub wfa_next_d_proof : needs.wfa_next_d-goal
+unfolding model.wfa_next_d
+wfa_next_d_proof m_open d_ext _ = z_max_ge m_open d_ext
+
+pub wfa_next_m_proof : needs.wfa_next_m-goal
+unfolding model.wfa_next_m
+wfa_next_m_proof m_sub ins del (hm, _, _) =
+    let sub1 = add_i32_wrap m_sub (pos 1) in
+    let id_max = cond (leb_ℤ del ins) ins del in
+    let (hins, hdel) = z_max_ge ins del in
+    let (hsub, hid) = z_max_ge sub1 id_max in
+    let hwrap : sub1 ≡ m_sub +ℤ pos 1 = add_i32_safe m_sub (pos 1) (safe_of_offset m_sub hm) safe_pos1 in
+    (subst (λ x. x ≤ℤ cond (leb_ℤ id_max sub1) sub1 id_max) hwrap hsub,
+     z_le_trans ins id_max _ hins hid,
+     z_le_trans del id_max _ hdel hid)
+
+-- ---- 2. WFA2 16-lane SIMD recurrence (reuses `wfa_next_m_proof`)
+
+pub wfa_next_m16_proof : needs.wfa_next_m16-goal
+unfolding model.wfa_next_m16
+wfa_next_m16_proof m ins del (hm, hi, hd) =
+    ((wfa_next_m_proof m.l0 ins.l0 del.l0 (hm.0, hi.0, hd.0),
+      wfa_next_m_proof m.l1 ins.l1 del.l1 (hm.1, hi.1, hd.1),
+      wfa_next_m_proof m.l2 ins.l2 del.l2 (hm.2, hi.2, hd.2),
+      wfa_next_m_proof m.l3 ins.l3 del.l3 (hm.3, hi.3, hd.3),
+      wfa_next_m_proof m.l4 ins.l4 del.l4 (hm.4, hi.4, hd.4),
+      wfa_next_m_proof m.l5 ins.l5 del.l5 (hm.5, hi.5, hd.5),
+      wfa_next_m_proof m.l6 ins.l6 del.l6 (hm.6, hi.6, hd.6),
+      wfa_next_m_proof m.l7 ins.l7 del.l7 (hm.7, hi.7, hd.7),
+      wfa_next_m_proof m.l8 ins.l8 del.l8 (hm.8, hi.8, hd.8),
+      wfa_next_m_proof m.l9 ins.l9 del.l9 (hm.9, hi.9, hd.9),
+      wfa_next_m_proof m.l10 ins.l10 del.l10 (hm.10, hi.10, hd.10),
+      wfa_next_m_proof m.l11 ins.l11 del.l11 (hm.11, hi.11, hd.11),
+      wfa_next_m_proof m.l12 ins.l12 del.l12 (hm.12, hi.12, hd.12),
+      wfa_next_m_proof m.l13 ins.l13 del.l13 (hm.13, hi.13, hd.13),
+      wfa_next_m_proof m.l14 ins.l14 del.l14 (hm.14, hi.14, hd.14),
+      wfa_next_m_proof m.l15 ins.l15 del.l15 (hm.15, hi.15, hd.15)),
+     refl,
+     refl)
+
+-- ---- 3. Minimap2 anchor chaining scalar proofs
+
+pub chain_alpha_proof : needs.chain_alpha-goal
+unfolding model.chain_alpha
+chain_alpha_proof dq dr w ((hdq0, _), (hdr0, _), (hw0, _)) =
+    let span = cond (leb_ℤ dq dr) dq dr in
+    let (hsp_q, hsp_r) = z_min_le dq dr in
+    let (hr_sp, hr_w) = z_min_le span w in
+    let hsp0 : pos 0 ≤ℤ span = z_le_min (pos 0) dq dr hdq0 hdr0 in
+    (z_le_min (pos 0) span w hsp0 hw0,
+     z_le_trans _ span dq hr_sp hsp_q,
+     z_le_trans _ span dr hr_sp hsp_r,
+     hr_w)
+
+pub chain_gap_diff_proof : needs.chain_gap_diff-goal
+unfolding model.chain_gap_diff
+chain_gap_diff_proof dq dr (hdq, hdr) =
+    let hsub_qr : sub_i32_wrap dq dr ≡ dq -ℤ dr = sub_i32_safe dq dr (safe_of_span dq hdq) (safe_of_span dr hdr) in
+    let hsub_rq : sub_i32_wrap dr dq ≡ dr -ℤ dq = sub_i32_safe dr dq (safe_of_span dr hdr) (safe_of_span dq hdq) in
+    (go_nonneg (leb_ℤ dr dq) refl hsub_qr hsub_rq,
+     go_sym (leb_ℤ dr dq) (leb_ℤ dq dr) refl refl)
+  where
+    sub_nonneg : (a b : ℤ) → b ≤ℤ a → pos 0 ≤ℤ (a -ℤ b)
+    sub_nonneg a b h =
+        record {
+          by_parts = omega only (
+            h.by_parts,
+            positive_part-add a (neg_ℤ b),
+            negative_part-add a (neg_ℤ b),
+            positive_part-neg b, negative_part-neg b)
+        }
+    go_nonneg : (c : Bool) → c ≡ leb_ℤ dr dq
+        → sub_i32_wrap dq dr ≡ dq -ℤ dr → sub_i32_wrap dr dq ≡ dr -ℤ dq
+        → pos 0 ≤ℤ cond c (sub_i32_wrap dq dr) (sub_i32_wrap dr dq)
+    go_nonneg true e hqr _ =
+        subst (λ r. pos 0 ≤ℤ r) (sym hqr) (sub_nonneg dq dr (z_le_of_leb_true dr dq (sym e)))
+    go_nonneg false e _ hrq =
+        subst (λ r. pos 0 ≤ℤ r) (sym hrq) (sub_nonneg dr dq (z_le_of_leb_false dr dq (sym e)))
+    go_sym : (c1 c2 : Bool) → c1 ≡ leb_ℤ dr dq → c2 ≡ leb_ℤ dq dr
+        → cond c1 (sub_i32_wrap dq dr) (sub_i32_wrap dr dq)
+          ≡ cond c2 (sub_i32_wrap dr dq) (sub_i32_wrap dq dr)
+    go_sym true true e1 e2 =
+        let h1 = z_le_of_leb_true dr dq (sym e1) in
+        let h2 = z_le_of_leb_true dq dr (sym e2) in
+        let heq : dq ≡ dr = eq_of_parts dq dr (omega only (h1.by_parts, h2.by_parts)) in
+        rw heq refl
+    go_sym true false _ _ = refl
+    go_sym false true _ _ = refl
+    go_sym false false e1 e2 =
+        let h1 = (leb-eq-false_iff _ _).0 (sym e1) in
+        let h2 = (leb-eq-false_iff _ _).0 (sym e2) in
+        absurd (omega only (h1, h2))
+
+pub chain_step_score_proof : needs.chain_step_score-goal
+unfolding model.chain_step_score
+chain_step_score_proof prev_f dq dr w pen (hprev, hdq, hdr, hw, hpen) =
+    let a = model.chain_alpha dq dr w in
+    let (ha0, _, _, haw) = chain_alpha_proof dq dr w (hdq, hdr, hw) in
+    let ha_safe : Safe32 a =
+        (record { by_parts = omega only ha0.by_parts },
+         record { by_parts = omega only (haw.by_parts, hw.1.by_parts) }) in
+    let hadd : add_i32_wrap prev_f a ≡ prev_f +ℤ a =
+        add_i32_safe prev_f a (safe_of_score prev_f hprev) ha_safe in
+    let hpa_safe : Safe32 (prev_f +ℤ a) =
+        (record {
+           by_parts = omega only (
+             hprev.0.by_parts, ha0.by_parts,
+             positive_part-add prev_f a, negative_part-add prev_f a)
+         },
+         record {
+           by_parts = omega only (
+             hprev.1.by_parts, haw.by_parts, hw.1.by_parts,
+             positive_part-add prev_f a, negative_part-add prev_f a)
+         }) in
+    let hres : sub_i32_wrap (add_i32_wrap prev_f a) pen ≡ (prev_f +ℤ a) -ℤ pen =
+        ap (λ x. sub_i32_wrap x pen) hadd ∙ sub_i32_safe (prev_f +ℤ a) pen hpa_safe (safe_of_span pen hpen) in
+    let hupper : ((prev_f +ℤ a) -ℤ pen) ≤ℤ (prev_f +ℤ w) =
+        record {
+          by_parts = omega only (
+            haw.by_parts, hpen.0.by_parts,
+            positive_part-add prev_f a, negative_part-add prev_f a,
+            positive_part-add (prev_f +ℤ a) (neg_ℤ pen),
+            negative_part-add (prev_f +ℤ a) (neg_ℤ pen),
+            positive_part-neg pen, negative_part-neg pen,
+            positive_part-add prev_f w, negative_part-add prev_f w)
+        } in
+    let hlower : (prev_f -ℤ pen) ≤ℤ ((prev_f +ℤ a) -ℤ pen) =
+        record {
+          by_parts = omega only (
+            ha0.by_parts,
+            positive_part-add prev_f a, negative_part-add prev_f a,
+            positive_part-add (prev_f +ℤ a) (neg_ℤ pen),
+            negative_part-add (prev_f +ℤ a) (neg_ℤ pen),
+            positive_part-add prev_f (neg_ℤ pen),
+            negative_part-add prev_f (neg_ℤ pen),
+            positive_part-neg pen, negative_part-neg pen)
+        } in
+    (subst (λ r. r ≤ℤ (prev_f +ℤ w)) (sym hres) hupper,
+     subst (λ r. (prev_f -ℤ pen) ≤ℤ r) (sym hres) hlower)
+
+-- ---- 4. Minimap2 16-lane SIMD anchor alpha (reuses `chain_alpha_proof`)
+
+pub chain_alpha16_proof : needs.chain_alpha16-goal
+unfolding model.chain_alpha16
+chain_alpha16_proof dq dr w (hdq, hdr, hw) =
+    ((chain_alpha_proof dq.l0 dr.l0 w.l0 (hdq.0, hdr.0, hw.0),
+      chain_alpha_proof dq.l1 dr.l1 w.l1 (hdq.1, hdr.1, hw.1),
+      chain_alpha_proof dq.l2 dr.l2 w.l2 (hdq.2, hdr.2, hw.2),
+      chain_alpha_proof dq.l3 dr.l3 w.l3 (hdq.3, hdr.3, hw.3),
+      chain_alpha_proof dq.l4 dr.l4 w.l4 (hdq.4, hdr.4, hw.4),
+      chain_alpha_proof dq.l5 dr.l5 w.l5 (hdq.5, hdr.5, hw.5),
+      chain_alpha_proof dq.l6 dr.l6 w.l6 (hdq.6, hdr.6, hw.6),
+      chain_alpha_proof dq.l7 dr.l7 w.l7 (hdq.7, hdr.7, hw.7),
+      chain_alpha_proof dq.l8 dr.l8 w.l8 (hdq.8, hdr.8, hw.8),
+      chain_alpha_proof dq.l9 dr.l9 w.l9 (hdq.9, hdr.9, hw.9),
+      chain_alpha_proof dq.l10 dr.l10 w.l10 (hdq.10, hdr.10, hw.10),
+      chain_alpha_proof dq.l11 dr.l11 w.l11 (hdq.11, hdr.11, hw.11),
+      chain_alpha_proof dq.l12 dr.l12 w.l12 (hdq.12, hdr.12, hw.12),
+      chain_alpha_proof dq.l13 dr.l13 w.l13 (hdq.13, hdr.13, hw.13),
+      chain_alpha_proof dq.l14 dr.l14 w.l14 (hdq.14, hdr.14, hw.14),
+      chain_alpha_proof dq.l15 dr.l15 w.l15 (hdq.15, hdr.15, hw.15)),
+     refl,
+     refl)
+
+-- ---- Package all verified obligations
+
+pub verified : needs.AllVerified
+verified = record {
+  wfa_next_i_ok = wfa_next_i_proof;
+  wfa_next_d_ok = wfa_next_d_proof;
+  wfa_next_m_ok = wfa_next_m_proof;
+  wfa_next_m16_ok = wfa_next_m16_proof;
+  chain_alpha_ok = chain_alpha_proof;
+  chain_gap_diff_ok = chain_gap_diff_proof;
+  chain_step_score_ok = chain_step_score_proof;
+  chain_alpha16_ok = chain_alpha16_proof
+}

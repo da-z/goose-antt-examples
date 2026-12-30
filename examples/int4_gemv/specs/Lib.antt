@@ -1,0 +1,62 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleIntegers.Integer use ℤ, negative, pos, ◌≤ℤ◌
+from reals.Rational.Rat use neg, 𝟘, 𝟙, ◌//◌
+
+-- Unsigned 4-bit nibble in [0, 15] and signed centered INT4 in [-8, 7].
+abbrev pub ValidNibble : ℤ → Type 0
+ValidNibble q = (pos 0 ≤ℤ q) × (q ≤ℤ pos 15)
+
+abbrev pub ValidCenteredI32 : ℤ → Type 0
+ValidCenteredI32 c = (negative 8 ≤ℤ c) × (c ≤ℤ pos 7)
+
+-- Centered INT4 weight as binary32 in [-8, 8].
+abbrev pub ValidQ4F32 : Float → Type 0
+ValidQ4F32 q = F32InRange (neg (8 // 1)) (8 // 1) q
+
+-- Activation x in [-8, 8].
+abbrev pub ValidAct : Float → Type 0
+ValidAct x = F32InRange (neg (8 // 1)) (8 // 1) x
+
+-- Group scale in [0, 1] (dequant) and [0, 1/4] (group MAC).
+abbrev pub ValidScale1 : Float → Type 0
+ValidScale1 s = F32InRange 𝟘 𝟙 s
+
+abbrev pub ValidScaleQ : Float → Type 0
+ValidScaleQ s = F32InRange 𝟘 (1 // 4) s
+
+abbrev pub ValidRawScale : Float → Type 0
+ValidRawScale s = F32InRange 𝟘 (16 // 1) s
+
+-- Raw activation / accumulator bounds.
+abbrev pub ValidRaw : Float → Type 0
+ValidRaw x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+abbrev pub ValidAcc : Float → Type 0
+ValidAcc a = F32InRange (neg (256 // 1)) (256 // 1) a
+
+abbrev pub ValidAccOut : Float → Type 0
+ValidAccOut a = F32InRange (neg (320 // 1)) (320 // 1) a
+
+abbrev pub ValidErr : Float → Type 0
+ValidErr e = F32InRange 𝟘 (16 // 1) e
+
+-- 16-lane AVX-512 SIMD predicates.
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+    P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidAcc16 : F32x16 → Type 0
+ValidAcc16 v = All16 ValidAcc v
+
+abbrev pub ValidQ4F32_16 : F32x16 → Type 0
+ValidQ4F32_16 v = All16 ValidQ4F32 v
+
+abbrev pub ValidAct16 : F32x16 → Type 0
+ValidAct16 v = All16 ValidAct v
+
+abbrev pub ValidAccOut16 : F32x16 → Type 0
+ValidAccOut16 v = All16 ValidAccOut v

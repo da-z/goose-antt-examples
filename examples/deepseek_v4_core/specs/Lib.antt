@@ -1,0 +1,53 @@
+from GooseLogic.Floats use F32x16, Float
+from GooseLogic.Proofs use F32InRange
+from RattleIntegers.Integer use ℤ, pos, ◌≤ℤ◌
+from reals.Rational.Rat use neg, 𝟘, 𝟙, ◌//◌
+
+-- 4-stream mHC weight in [0, 1/4] and stream activation in [-16, 16].
+abbrev pub ValidMhcW : Float → Type 0
+ValidMhcW w = F32InRange 𝟘 (1 // 4) w
+
+abbrev pub ValidStream : Float → Type 0
+ValidStream s = F32InRange (neg (16 // 1)) (16 // 1) s
+
+abbrev pub ValidEngramOut : Float → Type 0
+ValidEngramOut y = F32InRange (neg (32 // 1)) (32 // 1) y
+
+abbrev pub ValidProb01 : Float → Type 0
+ValidProb01 p = F32InRange 𝟘 𝟙 p
+
+abbrev pub ValidDraftP : Float → Type 0
+ValidDraftP p = F32InRange (1 // 64) 𝟙 p
+
+abbrev pub ValidSoftplusOut : Float → Type 0
+ValidSoftplusOut y = F32InRange (1 // 32) (17 // 1) y
+
+abbrev pub ValidMoeOut : Float → Type 0
+ValidMoeOut y = F32InRange (neg (48 // 1)) (48 // 1) y
+
+abbrev pub ValidQ4 : Float → Type 0
+ValidQ4 q = F32InRange (neg (8 // 1)) (8 // 1) q
+
+-- SWA position bounds (non-negative sequence indices and positive window).
+abbrev pub ValidPos : ℤ → Type 0
+ValidPos p = (pos 0 ≤ℤ p) × (p ≤ℤ pos 65536)
+
+abbrev pub ValidWin : ℤ → Type 0
+ValidWin w = (pos 1 ≤ℤ w) × (w ≤ℤ pos 4096)
+
+-- 16-lane AVX-512 SIMD predicates.
+abbrev pub All16 : (Float → Type 0) → F32x16 → Type 0
+All16 P v =
+    P v.l0 × P v.l1 × P v.l2 × P v.l3
+  × P v.l4 × P v.l5 × P v.l6 × P v.l7
+  × P v.l8 × P v.l9 × P v.l10 × P v.l11
+  × P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub ValidStream16 : F32x16 → Type 0
+ValidStream16 v = All16 ValidStream v
+
+abbrev pub ValidProb16 : F32x16 → Type 0
+ValidProb16 v = All16 ValidProb01 v
+
+abbrev pub ValidEngramOut16 : F32x16 → Type 0
+ValidEngramOut16 v = All16 ValidEngramOut v

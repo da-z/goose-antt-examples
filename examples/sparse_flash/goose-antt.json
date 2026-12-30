@@ -1,0 +1,70 @@
+{
+  "name": "sparse_flash",
+  "entry": "main.goose",
+  "sources": ["sf_core.goose", "main.goose"],
+  "proofs-dir": "proofs",
+  "use-floats": true,
+  "check-non-vacuity": true,
+  "native-extensions": ["nat"],
+  "spec-mounts": {
+    "SparseFlashSpec": "specs"
+  },
+  "spec-imports": [
+    "from RattleFloats.Value use val",
+    "from GooseLogic.Proofs use F32InRange",
+    "from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, ◌≤◌, ◌<◌, ◌+◌, ◌*◌, neg",
+    "from std.Bool use true",
+    "from std.Path use ◌≡◌",
+    "from SparseFlashSpec use ValidDot, ValidNorm, ValidScale, ValidScore, ValidTau, ValidDenom, ValidPosDenom, ValidAlpha, ValidBlkW, ValidPrunedCnt, ValidEpsBlk, ValidAcc, ValidDot16, ValidNorm16, ValidScore16"
+  ],
+  "contracts": [
+    {
+      "file": "sf_core.goose",
+      "func": "sf_cs_upper",
+      "requires-antt": "ValidDot dot_c × ValidNorm q_norm × ValidNorm radius × ValidScale inv_sqrt_d",
+      "ensures-antt": "ValidScore result"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_prune_gate",
+      "requires-antt": "ValidScore u_bound × ValidScore m_cur × ValidTau tau",
+      "ensures-antt": "result ≡ true → val u_bound + val tau < val m_cur + (1 // 1024)"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_online_max",
+      "requires-antt": "ValidScore m_old × ValidScore s_val",
+      "ensures-antt": "ValidScore result × (val m_old ≤ val result) × (val s_val ≤ val result)"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_shift_nonpos",
+      "requires-antt": "ValidScore s_val × ValidScore m_new × (val s_val ≤ val m_new)",
+      "ensures-antt": "F32InRange (neg (64 // 1)) 𝟘 result"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_denom_pos",
+      "requires-antt": "ValidDenom l_old × ValidAlpha alpha × ValidBlkW w_blk",
+      "ensures-antt": "ValidPosDenom result"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_err_budget",
+      "requires-antt": "ValidPrunedCnt n_pruned × ValidEpsBlk eps_per_blk",
+      "ensures-antt": "F32InRange 𝟘 (1 // 256) result"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_final_norm",
+      "requires-antt": "ValidAcc acc × ValidPosDenom l_denom",
+      "ensures-antt": "F32InRange (neg (131072 // 1)) (131072 // 1) result"
+    },
+    {
+      "file": "sf_core.goose",
+      "func": "sf_cs_upper16",
+      "requires-antt": "ValidDot16 dot_c × ValidNorm q_norm × ValidNorm16 radius × ValidScale inv_sqrt_d",
+      "ensures-antt": "ValidScore16 result"
+    }
+  ]
+}

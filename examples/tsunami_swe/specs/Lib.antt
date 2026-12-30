@@ -1,0 +1,55 @@
+-- Domain specifications for 2D Nonlinear Shallow-Water Equations
+-- (Tsunami Early Warning with Audusse 2004 Hydrostatic Reconstruction).
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from reals.Rational.Rat use ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub InRange : ℚ → ℚ → Float → Type 0
+InRange lo hi x = IsFinite x × (lo ≤ val x) × (val x ≤ hi) × (fl binary32 (val x) ≡ val x)
+
+-- Water depth h in [0, 64] meters (coastal / shelf tsunami regime).
+abbrev pub ValidDepth : Float → Type 0
+ValidDepth x = InRange 𝟘 (64 // 1) x
+
+-- Bathymetry elevation z in [-64, 64] meters.
+abbrev pub ValidBathy : Float → Type 0
+ValidBathy x = InRange (𝟘 - (64 // 1)) (64 // 1) x
+
+-- Horizontal velocity u in [-32, 32] m/s.
+abbrev pub ValidVel : Float → Type 0
+ValidVel x = InRange (𝟘 - (32 // 1)) (32 // 1) x
+
+-- Wave speed s_max in [0, 64] m/s.
+abbrev pub ValidSpeed : Float → Type 0
+ValidSpeed x = InRange 𝟘 (64 // 1) x
+
+-- Discharge hu in [-2048, 2048] m^2/s.
+abbrev pub ValidMomentum : Float → Type 0
+ValidMomentum x = InRange (𝟘 - (2048 // 1)) (2048 // 1) x
+
+-- Finite-volume mass flux in [-4096, 4096] m^2/s.
+abbrev pub ValidFlux : Float → Type 0
+ValidFlux x = InRange (𝟘 - (4096 // 1)) (4096 // 1) x
+
+abbrev pub ValidDepth16 : F32x16 → Type 0
+ValidDepth16 v =
+    ValidDepth v.l0 × ValidDepth v.l1 × ValidDepth v.l2 × ValidDepth v.l3
+    × ValidDepth v.l4 × ValidDepth v.l5 × ValidDepth v.l6 × ValidDepth v.l7
+    × ValidDepth v.l8 × ValidDepth v.l9 × ValidDepth v.l10 × ValidDepth v.l11
+    × ValidDepth v.l12 × ValidDepth v.l13 × ValidDepth v.l14 × ValidDepth v.l15
+
+abbrev pub ValidBathy16 : F32x16 → Type 0
+ValidBathy16 v =
+    ValidBathy v.l0 × ValidBathy v.l1 × ValidBathy v.l2 × ValidBathy v.l3
+    × ValidBathy v.l4 × ValidBathy v.l5 × ValidBathy v.l6 × ValidBathy v.l7
+    × ValidBathy v.l8 × ValidBathy v.l9 × ValidBathy v.l10 × ValidBathy v.l11
+    × ValidBathy v.l12 × ValidBathy v.l13 × ValidBathy v.l14 × ValidBathy v.l15
+
+abbrev pub Le16 : F32x16 → F32x16 → Type 0
+Le16 a b =
+    (val a.l0 ≤ val b.l0) × (val a.l1 ≤ val b.l1) × (val a.l2 ≤ val b.l2) × (val a.l3 ≤ val b.l3)
+    × (val a.l4 ≤ val b.l4) × (val a.l5 ≤ val b.l5) × (val a.l6 ≤ val b.l6) × (val a.l7 ≤ val b.l7)
+    × (val a.l8 ≤ val b.l8) × (val a.l9 ≤ val b.l9) × (val a.l10 ≤ val b.l10) × (val a.l11 ≤ val b.l11)
+    × (val a.l12 ≤ val b.l12) × (val a.l13 ≤ val b.l13) × (val a.l14 ≤ val b.l14) × (val a.l15 ≤ val b.l15)

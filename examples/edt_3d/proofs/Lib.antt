@@ -1,0 +1,288 @@
+-- Zero-axiom AnTT proofs for `examples/edt_3d`:
+-- Exact division-free 3D Euclidean Distance Transform kernels (`edt_sq_eval`,
+-- `edt_parabola_val`, `edt_cross_pop`, `edt_advance_check`, `edt_step_dist`,
+-- `edt_min_sq`, `edt_clamp_inf`, `edt_min_sq16`) and all 8 non-vacuity witnesses.
+
+from GooseLogic.Vectors use I32x16
+from GooseLogic.Words use add_i32_wrap, mul_i32_wrap, sub_i32_wrap, wrap_i32_id
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌≤◌
+from RattleIntegers.Integer use
+    eqb_ℤ, ltb_ℤ, neg_ℤ, negative, negsuc, pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use
+    eq_of_parts, negative_part-add, negative_part-neg, positive_part-add, positive_part-neg
+from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
+from native.Nat use mul-le-mul
+from std.Bool use Bool, cond, false, not, true, true≢false
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use Edt3dSpec as specs
+use model as model
+use needs as needs
+
+-- ---- Shared ℤ order, range, square, and no-overflow i32 helpers
+
+z_le_refl : (x : ℤ) → x ≤ℤ x
+z_le_refl x = record { by_parts = omega }
+
+z_lt_of_ltb_true : (x y : ℤ) → ltb_ℤ x y ≡ true → x <ℤ y
+z_lt_of_ltb_true x y e = record { by_parts = (ltb-eq-true_iff _ _).0 e }
+
+z_le_of_ltb_false : (x y : ℤ) → ltb_ℤ x y ≡ false → y ≤ℤ x
+z_le_of_ltb_false x y e = record { by_parts = (ltb-eq-false_iff _ _).0 e }
+
+zero_in_range : (hi : ℕ) → specs.InI32Range (pos 0) (pos hi) (pos 0)
+zero_in_range hi = (z_le_refl (pos 0), record { by_parts = omega })
+
+cond_flag : (c : Bool) → specs.ValidFlag (cond c (pos 1) (pos 0))
+cond_flag true = (record { by_parts = omega }, z_le_refl (pos 1))
+cond_flag false = zero_in_range 1
+
+z_add_zero_right : (x : ℤ) → x +ℤ pos 0 ≡ x
+z_add_zero_right x =
+    eq_of_parts (x +ℤ pos 0) x
+      (omega only (positive_part-add x (pos 0), negative_part-add x (pos 0)))
+
+z_sub_self : (x : ℤ) → x -ℤ x ≡ pos 0
+z_sub_self x =
+    eq_of_parts (x -ℤ x) (pos 0)
+      (omega only (
+        positive_part-add x (neg_ℤ x), negative_part-add x (neg_ℤ x),
+        positive_part-neg x, negative_part-neg x))
+
+sq_i32_bound : (d : ℤ) → negative 256 ≤ℤ d → d ≤ℤ pos 256
+    → (mul_i32_wrap d d ≡ d *ℤ d) × specs.ValidSqDist (d *ℤ d)
+sq_i32_bound (pos n) _ hhi =
+    let hn : n ≤ 256 = omega only hhi.by_parts in
+    let hsq : n * n ≤ 65536 = omega only (mul-le-mul hn hn) in
+    (wrap_i32_id (pos (n * n)) (record { by_parts = omega }, record { by_parts = omega only hsq }),
+     (record { by_parts = omega }, record { by_parts = omega only hsq }))
+sq_i32_bound (negsuc n) hlo _ =
+    let hn : suc n ≤ 256 = omega only hlo.by_parts in
+    let hsq : suc n * suc n ≤ 65536 = omega only (mul-le-mul hn hn) in
+    (wrap_i32_id (pos (suc n * suc n))
+       (record { by_parts = omega }, record { by_parts = omega only hsq }),
+     (record { by_parts = omega }, record { by_parts = omega only hsq }))
+
+add_sq_props : (a b : ℤ) → specs.ValidSqDist a → specs.ValidSqDist b
+    → (add_i32_wrap a b ≡ a +ℤ b) × specs.ValidParabVal (a +ℤ b) × (a ≤ℤ (a +ℤ b))
+add_sq_props a b (alo, ahi) (blo, bhi) =
+    let pa = positive_part-add a b in
+    let na = negative_part-add a b in
+    (wrap_i32_id (a +ℤ b)
+       (record { by_parts = omega only (alo.by_parts, blo.by_parts, pa, na) },
+        record { by_parts = omega only (ahi.by_parts, bhi.by_parts, pa, na) }),
+     (record { by_parts = omega only (alo.by_parts, blo.by_parts, pa, na) },
+      record { by_parts = omega only (ahi.by_parts, bhi.by_parts, pa, na) }),
+     record { by_parts = omega only (blo.by_parts, pa, na) })
+
+-- ---- 1. 1D squared-distance parabola evaluation `edt_sq_eval`
+
+pub edt_sq_eval_proof : needs.edt_sq_eval-goal
+unfolding model.edt_sq_eval
+edt_sq_eval_proof f_q q p (hf, hq, hp) =
+    let pa = positive_part-add p (neg_ℤ q) in
+    let na = negative_part-add p (neg_ℤ q) in
+    let pn = positive_part-neg q in
+    let nn = negative_part-neg q in
+    let hlo : negative 256 ≤ℤ (p -ℤ q) =
+        record { by_parts = omega only (hp.0.by_parts, hq.1.by_parts, pa, na, pn, nn) } in
+    let hhi : (p -ℤ q) ≤ℤ pos 256 =
+        record { by_parts = omega only (hp.1.by_parts, hq.0.by_parts, pa, na, pn, nn) } in
+    let hsub : sub_i32_wrap p q ≡ p -ℤ q =
+        wrap_i32_id (p -ℤ q)
+          (record { by_parts = omega only hlo.by_parts },
+           record { by_parts = omega only hhi.by_parts }) in
+    let (hmul, hsq) = sq_i32_bound (p -ℤ q) hlo hhi in
+    let (hadd, hparab, hle) = add_sq_props f_q ((p -ℤ q) *ℤ (p -ℤ q)) hf hsq in
+    let hres : add_i32_wrap f_q (mul_i32_wrap (sub_i32_wrap p q) (sub_i32_wrap p q))
+               ≡ f_q +ℤ ((p -ℤ q) *ℤ (p -ℤ q)) =
+        ap (λ d. add_i32_wrap f_q (mul_i32_wrap d d)) hsub
+        ∙ ap (add_i32_wrap f_q) hmul
+        ∙ hadd in
+    (subst specs.ValidParabVal (sym hres) hparab,
+     subst (λ r. f_q ≤ℤ r) (sym hres) hle,
+     λ heq.
+       let hzero : p -ℤ q ≡ pos 0 = subst (λ z. z -ℤ q ≡ pos 0) (sym heq) (z_sub_self q) in
+       hres ∙ ap (λ d. f_q +ℤ (d *ℤ d)) hzero ∙ z_add_zero_right f_q)
+
+-- ---- 2. Parabola numerator offset `edt_parabola_val`
+
+pub edt_parabola_val_proof : needs.edt_parabola_val-goal
+unfolding model.edt_parabola_val
+edt_parabola_val_proof f_q q (hf, hq) =
+    let (hmul, hsq) =
+        sq_i32_bound q
+          (record { by_parts = omega only hq.0.by_parts })
+          (record { by_parts = omega only hq.1.by_parts }) in
+    let (hadd, hparab, hle) = add_sq_props f_q (q *ℤ q) hf hsq in
+    let hres : add_i32_wrap f_q (mul_i32_wrap q q) ≡ f_q +ℤ (q *ℤ q) =
+        ap (add_i32_wrap f_q) hmul ∙ hadd in
+    (subst specs.ValidParabVal (sym hres) hparab,
+     subst (λ r. f_q ≤ℤ r) (sym hres) hle)
+
+-- ---- 3. Lower-envelope cross-multiplication pop test `edt_cross_pop`
+
+pub edt_cross_pop_proof : needs.edt_cross_pop-goal
+unfolding model.edt_cross_pop
+edt_cross_pop_proof val_q val_vk val_vp q vk vp _ = cond_flag _
+
+-- ---- 4. Hull-advance predicate `edt_advance_check`
+
+pub edt_advance_check_proof : needs.edt_advance_check-goal
+unfolding model.edt_advance_check
+edt_advance_check_proof f_k vk f_next v_next p _ = cond_flag _
+
+-- ---- 5. Pass-1 binary distance sweep step `edt_step_dist`
+
+pub edt_step_dist_proof : needs.edt_step_dist-goal
+unfolding model.edt_step_dist
+edt_step_dist_proof prev is_seed (hprev, _) = go_seed (eqb_ℤ is_seed (pos 0)) refl
+  where
+    P : ℤ → Type 0
+    P r = specs.ValidLinDist r × (is_seed ≡ pos 1 → r ≡ pos 0)
+    next : ℤ
+    next = add_i32_wrap prev (pos 1)
+    hnext : next ≡ prev +ℤ pos 1
+    hnext =
+        let pa = positive_part-add prev (pos 1) in
+        let na = negative_part-add prev (pos 1) in
+        wrap_i32_id (prev +ℤ pos 1)
+          (record { by_parts = omega only (hprev.0.by_parts, pa, na) },
+           record { by_parts = omega only (hprev.1.by_parts, pa, na) })
+    hnext_lo : pos 0 ≤ℤ next
+    hnext_lo =
+        subst (λ r. pos 0 ≤ℤ r) (sym hnext)
+          (record {
+             by_parts = omega only (
+               hprev.0.by_parts,
+               positive_part-add prev (pos 1),
+               negative_part-add prev (pos 1))
+           })
+    go_cap : (c : Bool) → c ≡ ltb_ℤ (pos 256) next
+        → specs.ValidLinDist (cond c (pos 256) next)
+    go_cap true _ = (record { by_parts = omega }, z_le_refl (pos 256))
+    go_cap false e = (hnext_lo, z_le_of_ltb_false (pos 256) next (sym e))
+    go_seed : (c : Bool) → c ≡ eqb_ℤ is_seed (pos 0)
+        → P (cond (not c) (pos 0) (cond (ltb_ℤ (pos 256) next) (pos 256) next))
+    go_seed false _ = (zero_in_range 256, λ _. refl)
+    go_seed true e =
+        (go_cap (ltb_ℤ (pos 256) next) refl,
+         λ h1. absurd (true≢false (subst (λ x. true ≡ eqb_ℤ x (pos 0)) h1 e)))
+
+-- ---- 6. Exact squared minimum distance `edt_min_sq`
+
+pub edt_min_sq_proof : needs.edt_min_sq-goal
+unfolding model.edt_min_sq
+edt_min_sq_proof d_left d_right (hl, hr) =
+    let m : ℤ = cond (ltb_ℤ d_left d_right) d_left d_right in
+    let (hm, hml, hmr) = min_props (ltb_ℤ d_left d_right) refl in
+    let (hmul, hsq) =
+        sq_i32_bound m
+          (record { by_parts = omega only hm.0.by_parts })
+          hm.1 in
+    let sq_zero : m ≤ℤ pos 0 → mul_i32_wrap m m ≡ pos 0 =
+        λ hle.
+          let hm0 : m ≡ pos 0 = eq_of_parts m (pos 0) (omega only (hm.0.by_parts, hle.by_parts)) in
+          hmul ∙ ap (λ z. z *ℤ z) hm0 in
+    (subst specs.ValidSqDist (sym hmul) hsq,
+     λ e. sq_zero (subst (λ z. m ≤ℤ z) e hml),
+     λ e. sq_zero (subst (λ z. m ≤ℤ z) e hmr))
+  where
+    min_props : (c : Bool) → c ≡ ltb_ℤ d_left d_right
+        → let m = cond c d_left d_right in
+          specs.ValidLinDist m × (m ≤ℤ d_left) × (m ≤ℤ d_right)
+    min_props true e =
+        let hlt = z_lt_of_ltb_true d_left d_right (sym e) in
+        (hl, z_le_refl d_left, record { by_parts = omega only hlt.by_parts })
+    min_props false e =
+        (hr, z_le_of_ltb_false d_left d_right (sym e), z_le_refl d_right)
+
+-- ---- 7. Clamp squared distance into [0, 65536] `edt_clamp_inf`
+
+pub edt_clamp_inf_proof : needs.edt_clamp_inf-goal
+unfolding model.edt_clamp_inf
+edt_clamp_inf_proof d hd = go_lo (ltb_ℤ d (pos 0))
+  where
+    go_hi : (c : Bool) → c ≡ ltb_ℤ (pos 65536) d
+        → let r = cond c (pos 65536) d in specs.ValidSqDist r × (r ≤ℤ d)
+    go_hi true e =
+        let hlt = z_lt_of_ltb_true (pos 65536) d (sym e) in
+        ((record { by_parts = omega }, z_le_refl (pos 65536)),
+         record { by_parts = omega only hlt.by_parts })
+    go_hi false e =
+        ((hd.0, z_le_of_ltb_false (pos 65536) d (sym e)),
+         z_le_refl d)
+    go_lo : (c : Bool)
+        → let r = cond c (pos 0) (cond (ltb_ℤ (pos 65536) d) (pos 65536) d) in
+          specs.ValidSqDist r × (r ≤ℤ d)
+    go_lo true = (zero_in_range 65536, hd.0)
+    go_lo false = go_hi (ltb_ℤ (pos 65536) d) refl
+
+-- ---- 8. 16-lane SIMD squared minimum `edt_min_sq16` (reuses `edt_min_sq_proof`)
+
+min_sq_lane : (a b : ℤ) → specs.ValidLinDist a → specs.ValidLinDist b
+    → specs.ValidSqDist (model.edt_min_sq a b)
+min_sq_lane a b ha hb = (edt_min_sq_proof a b (ha, hb)).0
+
+pub edt_min_sq16_proof : needs.edt_min_sq16-goal
+unfolding model.edt_min_sq16 model.edt_min_sq
+edt_min_sq16_proof dl dr (hl, hr) =
+    (min_sq_lane dl.l0 dr.l0 hl.0 hr.0,
+     min_sq_lane dl.l1 dr.l1 hl.1 hr.1,
+     min_sq_lane dl.l2 dr.l2 hl.2 hr.2,
+     min_sq_lane dl.l3 dr.l3 hl.3 hr.3,
+     min_sq_lane dl.l4 dr.l4 hl.4 hr.4,
+     min_sq_lane dl.l5 dr.l5 hl.5 hr.5,
+     min_sq_lane dl.l6 dr.l6 hl.6 hr.6,
+     min_sq_lane dl.l7 dr.l7 hl.7 hr.7,
+     min_sq_lane dl.l8 dr.l8 hl.8 hr.8,
+     min_sq_lane dl.l9 dr.l9 hl.9 hr.9,
+     min_sq_lane dl.l10 dr.l10 hl.10 hr.10,
+     min_sq_lane dl.l11 dr.l11 hl.11 hr.11,
+     min_sq_lane dl.l12 dr.l12 hl.12 hr.12,
+     min_sq_lane dl.l13 dr.l13 hl.13 hr.13,
+     min_sq_lane dl.l14 dr.l14 hl.14 hr.14,
+     min_sq_lane dl.l15 dr.l15 hl.15 hr.15)
+
+-- ---- Mechanical non-vacuity witnesses
+
+zero16 : I32x16
+zero16 = record {
+  l0 = pos 0; l1 = pos 0; l2 = pos 0; l3 = pos 0;
+  l4 = pos 0; l5 = pos 0; l6 = pos 0; l7 = pos 0;
+  l8 = pos 0; l9 = pos 0; l10 = pos 0; l11 = pos 0;
+  l12 = pos 0; l13 = pos 0; l14 = pos 0; l15 = pos 0
+}
+
+valid_lin16_zero : specs.ValidLinDist16 zero16
+unfolding zero16
+valid_lin16_zero =
+    let z = zero_in_range 256 in
+    (z, z, z, z, z, z, z, z, z, z, z, z, z, z, z, z)
+
+-- ---- Package all verified obligations
+
+pub verified : needs.AllVerified
+verified =
+    let vc = zero_in_range 255 in
+    let vl = zero_in_range 256 in
+    let vs = zero_in_range 65536 in
+    let vp = zero_in_range 131072 in
+    let vf = zero_in_range 1 in
+    record {
+      edt_sq_eval_ok = edt_sq_eval_proof;
+      edt_sq_eval_inhabited = (pos 0, pos 0, pos 0, (vs, vc, vc));
+      edt_parabola_val_ok = edt_parabola_val_proof;
+      edt_parabola_val_inhabited = (pos 0, pos 0, (vs, vc));
+      edt_cross_pop_ok = edt_cross_pop_proof;
+      edt_cross_pop_inhabited = (pos 0, pos 0, pos 0, pos 0, pos 0, pos 0, (vp, vp, vp, vc, vc, vc));
+      edt_advance_check_ok = edt_advance_check_proof;
+      edt_advance_check_inhabited = (pos 0, pos 0, pos 0, pos 0, pos 0, (vs, vc, vs, vc, vc));
+      edt_step_dist_ok = edt_step_dist_proof;
+      edt_step_dist_inhabited = (pos 0, pos 0, (vl, vf));
+      edt_min_sq_ok = edt_min_sq_proof;
+      edt_min_sq_inhabited = (pos 0, pos 0, (vl, vl));
+      edt_clamp_inf_ok = edt_clamp_inf_proof;
+      edt_clamp_inf_inhabited = (pos 0, vp);
+      edt_min_sq16_ok = edt_min_sq16_proof;
+      edt_min_sq16_inhabited = (zero16, zero16, (valid_lin16_zero, valid_lin16_zero))
+    }

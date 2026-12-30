@@ -1,0 +1,71 @@
+-- Specifications for verified clinical Monte Carlo photon dose transport kernels.
+
+from GooseLogic.Floats use F32x16, Float, IsFinite, binary32
+from RattleFloats.Value use fl, val
+from RattleIntegers.Integer use ℤ, leb_ℤ, ltb_ℤ, pos
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌-◌, ◌//◌, ◌≤◌
+from std.Bool use Bool, true
+from std.Path use ◌≡◌
+
+abbrev pub InRange : Float → ℚ → ℚ → Type 0
+InRange x lo hi = (f : IsFinite x) × (lo ≤ val x) × (val x ≤ hi)
+
+abbrev pub UnitProb : Float → Type 0
+UnitProb p = InRange p 𝟘 𝟙
+
+abbrev pub ValidMuPair : Float → Float → Type 0
+ValidMuPair mu_loc mu_max =
+    (fl_ : IsFinite mu_loc) × (fm_ : IsFinite mu_max)
+    × (𝟘 ≤ val mu_loc) × (val mu_loc ≤ val mu_max)
+    × (1 // 1024 ≤ val mu_max) × (val mu_max ≤ nat 1024)
+
+-- Clinical LINAC photon energy in [0, 32] MeV (binary32 representable).
+abbrev pub PhotonEnergy : Float → Type 0
+PhotonEnergy e = (f : IsFinite e) × (fl binary32 (val e) ≡ val e) × (𝟘 ≤ val e) × (val e ≤ nat 32)
+
+abbrev pub ReducedEnergy : Float → Type 0
+ReducedEnergy k = InRange k 𝟘 (nat 64)
+
+abbrev pub CosRange : Float → Type 0
+CosRange c = InRange c (𝟘 - 𝟙) 𝟙
+
+-- Scattered photon energy satisfies 0 <= E' <= E (energy non-increase).
+abbrev pub ScatteredEnergy : Float → Float → Type 0
+ScatteredEnergy e ep = (fe : IsFinite e) × (fep : IsFinite ep) × (𝟘 ≤ val ep) × (val ep ≤ val e)
+
+-- Ordered energy pair (0 <= e_prime <= e <= 32).
+abbrev pub OrderedEnergy : Float → Float → Type 0
+OrderedEnergy e ep = PhotonEnergy e × ScatteredEnergy e ep
+
+-- Exact 3D CT voxel bounds equivalence.
+abbrev pub InVoxelGrid : ℤ → ℤ → ℤ → ℤ → ℤ → ℤ → Type 0
+InVoxelGrid ix iy iz nx ny nz =
+    (leb_ℤ (pos 0) ix ≡ true) × (ltb_ℤ ix nx ≡ true)
+    × (leb_ℤ (pos 0) iy ≡ true) × (ltb_ℤ iy ny ≡ true)
+    × (leb_ℤ (pos 0) iz ≡ true) × (ltb_ℤ iz nz ≡ true)
+
+abbrev pub Lift16 : (Float → Type 0) → F32x16 → Type 0
+Lift16 P v =
+    P v.l0 × P v.l1 × P v.l2 × P v.l3 ×
+    P v.l4 × P v.l5 × P v.l6 × P v.l7 ×
+    P v.l8 × P v.l9 × P v.l10 × P v.l11 ×
+    P v.l12 × P v.l13 × P v.l14 × P v.l15
+
+abbrev pub Lift16_2 : (Float → Float → Type 0) → F32x16 → F32x16 → Type 0
+Lift16_2 P a b =
+    P a.l0 b.l0 × P a.l1 b.l1 × P a.l2 b.l2 × P a.l3 b.l3 ×
+    P a.l4 b.l4 × P a.l5 b.l5 × P a.l6 b.l6 × P a.l7 b.l7 ×
+    P a.l8 b.l8 × P a.l9 b.l9 × P a.l10 b.l10 × P a.l11 b.l11 ×
+    P a.l12 b.l12 × P a.l13 b.l13 × P a.l14 b.l14 × P a.l15 b.l15
+
+abbrev pub PhotonEnergy16 : F32x16 → Type 0
+PhotonEnergy16 = Lift16 PhotonEnergy
+
+abbrev pub ReducedEnergy16 : F32x16 → Type 0
+ReducedEnergy16 = Lift16 ReducedEnergy
+
+abbrev pub CosRange16 : F32x16 → Type 0
+CosRange16 = Lift16 CosRange
+
+abbrev pub ScatteredEnergy16 : F32x16 → F32x16 → Type 0
+ScatteredEnergy16 = Lift16_2 ScatteredEnergy

@@ -1,0 +1,78 @@
+{
+  "name": "fusion_pic",
+  "entry": "main.goose",
+  "sources": ["pic_core.goose"],
+  "spec-mounts": {
+    "FusionPicSpec": "specs"
+  },
+  "spec-imports": [
+    "from FusionPicSpec use GammaSq16, GammaSqRange, InRange, ValidBox, ValidDt, ValidE, ValidT, ValidU, ValidU16, Vec3Bounded",
+    "from GooseLogic.Floats use IsFinite",
+    "from RattleFloats.Value use val",
+    "from reals.Rational.Rat use 𝟘, 𝟙, ◌+◌, ◌-◌, ◌//◌, ◌≤◌",
+    "from std.Path use ◌≡◌"
+  ],
+  "native-extensions": ["nat"],
+  "use-floats": true,
+  "model-fns": [
+    "boris_inv_denom",
+    "boris_s_vec",
+    "boris_half_accel",
+    "boris_cross_comp",
+    "boris_gamma_sq",
+    "boris_rot_x",
+    "pic_wrap_pos",
+    "boris_gamma_sq16"
+  ],
+  "contracts": [
+    {
+      "func": "boris_inv_denom",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidT tx × ValidT ty × ValidT tz",
+      "ensures-antt": "InRange (1 // 64) 𝟙 result"
+    },
+    {
+      "func": "boris_s_vec",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidT tx × ValidT ty × ValidT tz",
+      "ensures-antt": "Vec3Bounded (8 // 1) result"
+    },
+    {
+      "func": "boris_half_accel",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidU u × ValidE e × ValidDt qm_half_dt",
+      "ensures-antt": "InRange (𝟘 - (64 // 1)) (64 // 1) result"
+    },
+    {
+      "func": "boris_cross_comp",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidU ay × ValidU az × ValidT by × ValidT bz",
+      "ensures-antt": "IsFinite result × (val (model.boris_cross_comp by bz ay az) ≡ 𝟘 - val result)"
+    },
+    {
+      "func": "boris_gamma_sq",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidU ux × ValidU uy × ValidU uz",
+      "ensures-antt": "GammaSqRange result"
+    },
+    {
+      "func": "boris_rot_x",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidU ux × ValidU uy × ValidU uz × ValidT tx × ValidT ty × ValidT tz",
+      "ensures-antt": "InRange (𝟘 - (8192 // 1)) (8192 // 1) result"
+    },
+    {
+      "func": "pic_wrap_pos",
+      "file": "pic_core.goose",
+      "requires-antt": "IsFinite x × ValidBox box_len × (𝟘 - val box_len ≤ val x) × (val x ≤ val box_len + val box_len)",
+      "ensures-antt": "IsFinite result × (𝟘 ≤ val result) × (val result ≤ val box_len)"
+    },
+    {
+      "func": "boris_gamma_sq16",
+      "file": "pic_core.goose",
+      "requires-antt": "ValidU16 ux × ValidU16 uy × ValidU16 uz",
+      "ensures-antt": "GammaSq16 result × (result.l0 ≡ model.boris_gamma_sq ux.l0 uy.l0 uz.l0) × (result.l15 ≡ model.boris_gamma_sq ux.l15 uy.l15 uz.l15)"
+    }
+  ],
+  "proofs-dir": "proofs"
+}

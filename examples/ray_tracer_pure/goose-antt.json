@@ -1,0 +1,118 @@
+{
+  "name": "ray_tracer_pure",
+  "entry": "main.goose",
+  "sources": [
+    "optics.goose",
+    "plain_math.goose",
+    "fast_kernels.goose"
+  ],
+  "types-mount": "Rattle.optics.types",
+  "spec-mounts": {
+    "Rattle.darboux.specs": "spec_bridge/darboux",
+    "Rattle.optics.specs": "spec_bridge/optics",
+    "Rattle.equation.specs": "spec_bridge/equation",
+    "Rattle.theorems.specs": "spec_bridge/theorems",
+    "Rattle.lemmas.specs": "spec_bridge/lemmas"
+  },
+  "native-extensions": [
+    "nat"
+  ],
+  "use-floats": true,
+  "spec-imports": [
+    "use Rattle.optics.specs.Space as Space",
+    "from Prim.Native.Nat use \u25cc<\u25cc",
+    "from Rattle.optics.specs.Space use whole, \ud835\udfd8, \ud835\udfd9, \u211d, \u25cc*\u25cc, \u25cc+\u25cc, \u25cc/\u25cc, \u25cc\u2264\u25cc, \u211d_field",
+    "from Rattle.lemmas.specs.Floats use IsFinite, Rounds, huge, real",
+    "from Rattle.lemmas.specs.Prelude use binary32, binary64, \u25cc\u227a\u25cc",
+    "from Rattle.lemmas.specs.Integers use IsI16",
+    "from GooseLogic.Floats use f64_add, f64_div, f64_of_nat, f32_of_nat, f32x16_splat, IsMinF32, IsFiniteF32x16",
+    "from std.Path use \u25cc\u2261\u25cc"
+  ],
+  "contracts": [
+    {
+      "func": "p_fixed",
+      "file": "plain_math.goose",
+      "requires-antt": "IsI16 n",
+      "ensures-antt": "IsFinite result \u00d7 (real result \u2261 Space.fixed n)",
+      "level": 1
+    },
+    {
+      "func": "p_point",
+      "file": "plain_math.goose",
+      "requires-antt": "IsI16 p.x \u00d7 IsI16 p.y \u00d7 IsI16 p.z",
+      "ensures-antt": "(IsFinite result.x) \u00d7 (IsFinite result.y) \u00d7 (IsFinite result.z) \u00d7 (real result.x \u2261 (Space.point p).x) \u00d7 (real result.y \u2261 (Space.point p).y) \u00d7 (real result.z \u2261 (Space.point p).z)",
+      "level": 1
+    },
+    {
+      "func": "p_fraction",
+      "file": "plain_math.goose",
+      "requires-antt": "byte < 256",
+      "ensures-antt": "Rounds binary64 result (whole byte / 255)",
+      "level": 1
+    },
+    {
+      "func": "p_color",
+      "file": "plain_math.goose",
+      "requires-antt": "(c.red < 256) \u00d7 (c.green < 256) \u00d7 (c.blue < 256)",
+      "ensures-antt": "Rounds binary64 result.x ((Space.color c).x) \u00d7 Rounds binary64 result.y ((Space.color c).y) \u00d7 Rounds binary64 result.z ((Space.color c).z)",
+      "level": 1
+    },
+    {
+      "func": "p_die",
+      "file": "plain_math.goose",
+      "requires-antt": "face < 65536",
+      "ensures-antt": "IsFinite result \u00d7 (real result \u2261 (whole face + \ud835\udfd9 / 2) / 65536)",
+      "level": 1
+    },
+    {
+      "func": "p_develop_tone",
+      "file": "plain_math.goose",
+      "requires-antt": "IsFinite light \u00d7 (\ud835\udfd8 \u2264 real light) \u00d7 (real light \u2264 huge)",
+      "ensures-antt": "let denom = f64_add light (f64_div (f64_of_nat 1) (f64_of_nat 32)) in (IsFinite denom) \u00d7 (\ud835\udfd8 \u227a real denom) \u00d7 Rounds binary64 denom (real light + \ud835\udfd9 / 32) \u00d7 ((k : \u211d) \u00d7 (real denom * k \u2261 \ud835\udfd9) \u00d7 Rounds binary64 result (real light * k))",
+      "level": 1
+    },
+    {
+      "func": "p_develop",
+      "file": "plain_math.goose",
+      "requires-antt": "\u22a4",
+      "ensures-antt": "((light \u2261 f64_of_nat 0) \u2192 (result \u2261 0)) \u00d7 (result < 256)",
+      "level": 0
+    },
+    {
+      "func": "f_fixed",
+      "file": "fast_kernels.goose",
+      "requires-antt": "IsI16 n",
+      "ensures-antt": "(Rounds binary32 result (Space.fixed n)) \u00d7 (real result \u2261 Space.fixed n)",
+      "level": 1
+    },
+    {
+      "func": "box1_join",
+      "file": "fast_kernels.goose",
+      "requires-antt": "(IsFinite a.lx) \u00d7 (IsFinite a.ly) \u00d7 (IsFinite a.lz) \u00d7 (IsFinite a.hx) \u00d7 (IsFinite a.hy) \u00d7 (IsFinite a.hz) \u00d7 (IsFinite b.lx) \u00d7 (IsFinite b.ly) \u00d7 (IsFinite b.lz) \u00d7 (IsFinite b.hx) \u00d7 (IsFinite b.hy) \u00d7 (IsFinite b.hz)",
+      "ensures-antt": "(real result.lx \u2264 real a.lx) \u00d7 (real result.lx \u2264 real b.lx) \u00d7 (real a.hx \u2264 real result.hx) \u00d7 (real b.hx \u2264 real result.hx) \u00d7 (real result.ly \u2264 real a.ly) \u00d7 (real result.ly \u2264 real b.ly) \u00d7 (real a.hy \u2264 real result.hy) \u00d7 (real b.hy \u2264 real result.hy) \u00d7 (real result.lz \u2264 real a.lz) \u00d7 (real result.lz \u2264 real b.lz) \u00d7 (real a.hz \u2264 real result.hz) \u00d7 (real b.hz \u2264 real result.hz)",
+      "level": 0
+    },
+    {
+      "func": "sat_add_i16",
+      "file": "fast_kernels.goose",
+      "requires-antt": "\u22a4",
+      "ensures-antt": "IsI16 result",
+      "level": 0
+    },
+    {
+      "func": "simd16_sphere_discriminant",
+      "file": "fast_kernels.goose",
+      "requires-antt": "(ahead_x \u2261 f32x16_splat (f32_of_nat 0)) \u00d7 (ahead_y \u2261 f32x16_splat (f32_of_nat 0)) \u00d7 (ahead_z \u2261 f32x16_splat (f32_of_nat 0)) \u00d7 (IsFiniteF32x16 dir_x) \u00d7 (IsFiniteF32x16 dir_y) \u00d7 (IsFiniteF32x16 dir_z) \u00d7 (IsFiniteF32x16 r2)",
+      "ensures-antt": "(Rounds binary32 result.l0 (real r2.l0)) \u00d7 (Rounds binary32 result.l1 (real r2.l1)) \u00d7 (Rounds binary32 result.l2 (real r2.l2)) \u00d7 (Rounds binary32 result.l3 (real r2.l3)) \u00d7 (Rounds binary32 result.l4 (real r2.l4)) \u00d7 (Rounds binary32 result.l5 (real r2.l5)) \u00d7 (Rounds binary32 result.l6 (real r2.l6)) \u00d7 (Rounds binary32 result.l7 (real r2.l7)) \u00d7 (Rounds binary32 result.l8 (real r2.l8)) \u00d7 (Rounds binary32 result.l9 (real r2.l9)) \u00d7 (Rounds binary32 result.l10 (real r2.l10)) \u00d7 (Rounds binary32 result.l11 (real r2.l11)) \u00d7 (Rounds binary32 result.l12 (real r2.l12)) \u00d7 (Rounds binary32 result.l13 (real r2.l13)) \u00d7 (Rounds binary32 result.l14 (real r2.l14)) \u00d7 (Rounds binary32 result.l15 (real r2.l15))",
+      "level": 1
+    },
+    {
+      "func": "simd16_select_closer",
+      "file": "fast_kernels.goose",
+      "requires-antt": "\u22a4",
+      "ensures-antt": "(IsMinF32 best_t.l0 hit_t.l0 result.l0) \u00d7 (IsMinF32 best_t.l1 hit_t.l1 result.l1) \u00d7 (IsMinF32 best_t.l2 hit_t.l2 result.l2) \u00d7 (IsMinF32 best_t.l3 hit_t.l3 result.l3) \u00d7 (IsMinF32 best_t.l4 hit_t.l4 result.l4) \u00d7 (IsMinF32 best_t.l5 hit_t.l5 result.l5) \u00d7 (IsMinF32 best_t.l6 hit_t.l6 result.l6) \u00d7 (IsMinF32 best_t.l7 hit_t.l7 result.l7) \u00d7 (IsMinF32 best_t.l8 hit_t.l8 result.l8) \u00d7 (IsMinF32 best_t.l9 hit_t.l9 result.l9) \u00d7 (IsMinF32 best_t.l10 hit_t.l10 result.l10) \u00d7 (IsMinF32 best_t.l11 hit_t.l11 result.l11) \u00d7 (IsMinF32 best_t.l12 hit_t.l12 result.l12) \u00d7 (IsMinF32 best_t.l13 hit_t.l13 result.l13) \u00d7 (IsMinF32 best_t.l14 hit_t.l14 result.l14) \u00d7 (IsMinF32 best_t.l15 hit_t.l15 result.l15)",
+      "level": 0
+    }
+  ],
+  "proofs-dir": "proofs"
+}

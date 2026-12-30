@@ -1,0 +1,71 @@
+-- Certified Cauchy-Schwarz Tile-Pruning Sparse FlashAttention specifications (zero axioms).
+
+from GooseLogic.Floats use Float, F32x16
+from GooseLogic.Proofs use F32InRange
+from reals.Rational.Rat use ℚ, 𝟘, ◌//◌, neg
+
+-- Valid centroid dot product Q . mu_b in [-64, 64]
+abbrev pub ValidDot : Float → Type 0
+ValidDot x = F32InRange (neg (64 // 1)) (64 // 1) x
+
+-- Valid query norm or block radius in [0, 8]
+abbrev pub ValidNorm : Float → Type 0
+ValidNorm x = F32InRange 𝟘 (8 // 1) x
+
+-- Valid 1/sqrt(D) scale in [1/16, 1/4] (D in [16, 256])
+abbrev pub ValidScale : Float → Type 0
+ValidScale x = F32InRange (1 // 16) (1 // 4) x
+
+-- Valid attention score / upper bound in [-32, 32]
+abbrev pub ValidScore : Float → Type 0
+ValidScore x = F32InRange (neg (32 // 1)) (32 // 1) x
+
+-- Valid pruning threshold tau in [4, 24]
+abbrev pub ValidTau : Float → Type 0
+ValidTau x = F32InRange (4 // 1) (24 // 1) x
+
+-- Valid softmax denominator l in [0, 2048] and strictly positive block weight in [1/64, 64]
+abbrev pub ValidDenom : Float → Type 0
+ValidDenom x = F32InRange 𝟘 (2048 // 1) x
+
+abbrev pub ValidPosDenom : Float → Type 0
+ValidPosDenom x = F32InRange (1 // 64) (2112 // 1) x
+
+abbrev pub ValidAlpha : Float → Type 0
+ValidAlpha x = F32InRange 𝟘 (1 // 1) x
+
+abbrev pub ValidBlkW : Float → Type 0
+ValidBlkW x = F32InRange (1 // 64) (64 // 1) x
+
+-- Valid pruned block count in [0, 256] and per-block eps in [0, 1/65536]
+abbrev pub ValidPrunedCnt : Float → Type 0
+ValidPrunedCnt x = F32InRange 𝟘 (256 // 1) x
+
+abbrev pub ValidEpsBlk : Float → Type 0
+ValidEpsBlk x = F32InRange 𝟘 (1 // 65536) x
+
+-- Valid accumulator in [-2048, 2048]
+abbrev pub ValidAcc : Float → Type 0
+ValidAcc x = F32InRange (neg (2048 // 1)) (2048 // 1) x
+
+-- 16-lane predicates
+abbrev pub ValidDot16 : F32x16 → Type 0
+ValidDot16 v =
+  ValidDot v.l0 × ValidDot v.l1 × ValidDot v.l2 × ValidDot v.l3
+  × ValidDot v.l4 × ValidDot v.l5 × ValidDot v.l6 × ValidDot v.l7
+  × ValidDot v.l8 × ValidDot v.l9 × ValidDot v.l10 × ValidDot v.l11
+  × ValidDot v.l12 × ValidDot v.l13 × ValidDot v.l14 × ValidDot v.l15
+
+abbrev pub ValidNorm16 : F32x16 → Type 0
+ValidNorm16 v =
+  ValidNorm v.l0 × ValidNorm v.l1 × ValidNorm v.l2 × ValidNorm v.l3
+  × ValidNorm v.l4 × ValidNorm v.l5 × ValidNorm v.l6 × ValidNorm v.l7
+  × ValidNorm v.l8 × ValidNorm v.l9 × ValidNorm v.l10 × ValidNorm v.l11
+  × ValidNorm v.l12 × ValidNorm v.l13 × ValidNorm v.l14 × ValidNorm v.l15
+
+abbrev pub ValidScore16 : F32x16 → Type 0
+ValidScore16 v =
+  ValidScore v.l0 × ValidScore v.l1 × ValidScore v.l2 × ValidScore v.l3
+  × ValidScore v.l4 × ValidScore v.l5 × ValidScore v.l6 × ValidScore v.l7
+  × ValidScore v.l8 × ValidScore v.l9 × ValidScore v.l10 × ValidScore v.l11
+  × ValidScore v.l12 × ValidScore v.l13 × ValidScore v.l14 × ValidScore v.l15

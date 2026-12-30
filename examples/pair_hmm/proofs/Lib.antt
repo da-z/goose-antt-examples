@@ -1,0 +1,348 @@
+-- Zero-axiom IEEE 754 binary32 & binary64 AnTT proofs for `examples/pair_hmm`
+-- (GATK HaplotypeCaller Pair-HMM Forward DP: 16-wide f32 fast path + 8-wide f64 fallback).
+
+from Prim.Native.Nat use ℕ, ◌+◌ as Nadd, ◌^◌
+from GooseLogic.Floats use
+    F32x16, F64x8, Float, IsFinite, binary32, binary64, f32_add, f32_div, f32_lt, f32_mul,
+    f32_of_nat, f64_add, f64_mul
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.FloatOps use InRange, add_val, mul_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Rounding use fl_mono, fl_nonneg, fl_of_steps
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, fl, largest, step, val
+from native.Bool use eqb, eqb-eq-true_iff
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from std.Bool use Bool, cond, false, true, true≢false
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use PhmmSpecs as specs
+use model as model
+use needs as needs
+
+-- ---- Exact power-of-two grid lemmas for `binary32` (`2^120`, `2^121`, `2^122`) and `binary64` (`2^500`, `2^501`, `2^502`)
+
+fl32_pow : (k : ℕ) → (step binary32 (Nadd 149 k) ≡ nat (2 ^ k)) → fl binary32 (nat (2 ^ k)) ≡ nat (2 ^ k)
+fl32_pow k hs =
+    let eq : nat 1 * step binary32 (Nadd 149 k) ≡ nat (2 ^ k) =
+        ap (λ q. nat 1 * q) hs ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary32 q ≡ q) eq (fl_of_steps binary32 1 (Nadd 149 k) omega)
+
+step32_269 : step binary32 269 ≡ nat (2 ^ 120)
+step32_269 = //_same (2 ^ 269) (2 ^ 149) (2 ^ 120) 1 (pow_pos 149) omega (omega only)
+
+step32_270 : step binary32 270 ≡ nat (2 ^ 121)
+step32_270 = //_same (2 ^ 270) (2 ^ 149) (2 ^ 121) 1 (pow_pos 149) omega (omega only)
+
+step32_271 : step binary32 271 ≡ nat (2 ^ 122)
+step32_271 = //_same (2 ^ 271) (2 ^ 149) (2 ^ 122) 1 (pow_pos 149) omega (omega only)
+
+fl32_2_120 : fl binary32 (nat (2 ^ 120)) ≡ nat (2 ^ 120)
+fl32_2_120 = fl32_pow 120 step32_269
+
+fl32_2_121 : fl binary32 (nat (2 ^ 121)) ≡ nat (2 ^ 121)
+fl32_2_121 = fl32_pow 121 step32_270
+
+fl32_2_122 : fl binary32 (nat (2 ^ 122)) ≡ nat (2 ^ 122)
+fl32_2_122 = fl32_pow 122 step32_271
+
+in_range32_122 : (q : ℚ) → 𝟘 ≤ q → q ≤ nat (2 ^ 122) → InRange binary32 q
+in_range32_122 q h0 h1 =
+    let big : nat (2 ^ 122) ≤ largest binary32 =
+        lin tt (reify atom) unfold follows in tt in
+    (lin (h0 & big) (reify atom) unfold follows in tt,
+     lin (h1 & big) (reify atom) unfold follows in tt)
+
+fl64_pow : (k : ℕ) → (step binary64 (Nadd 1074 k) ≡ nat (2 ^ k)) → fl binary64 (nat (2 ^ k)) ≡ nat (2 ^ k)
+fl64_pow k hs =
+    let eq : nat 1 * step binary64 (Nadd 1074 k) ≡ nat (2 ^ k) =
+        ap (λ q. nat 1 * q) hs ∙ ring (reify atom) unfold alike in tt in
+    subst (λ q. fl binary64 q ≡ q) eq (fl_of_steps binary64 1 (Nadd 1074 k) omega)
+
+step64_1574 : step binary64 1574 ≡ nat (2 ^ 500)
+step64_1574 = //_same (2 ^ 1574) (2 ^ 1074) (2 ^ 500) 1 (pow_pos 1074) omega (omega only)
+
+step64_1575 : step binary64 1575 ≡ nat (2 ^ 501)
+step64_1575 = //_same (2 ^ 1575) (2 ^ 1074) (2 ^ 501) 1 (pow_pos 1074) omega (omega only)
+
+step64_1576 : step binary64 1576 ≡ nat (2 ^ 502)
+step64_1576 = //_same (2 ^ 1576) (2 ^ 1074) (2 ^ 502) 1 (pow_pos 1074) omega (omega only)
+
+fl64_2_500 : fl binary64 (nat (2 ^ 500)) ≡ nat (2 ^ 500)
+fl64_2_500 = fl64_pow 500 step64_1574
+
+fl64_2_501 : fl binary64 (nat (2 ^ 501)) ≡ nat (2 ^ 501)
+fl64_2_501 = fl64_pow 501 step64_1575
+
+fl64_2_502 : fl binary64 (nat (2 ^ 502)) ≡ nat (2 ^ 502)
+fl64_2_502 = fl64_pow 502 step64_1576
+
+in_range64_502 : (q : ℚ) → 𝟘 ≤ q → q ≤ nat (2 ^ 502) → InRange binary64 q
+in_range64_502 q h0 h1 =
+    let big : nat (2 ^ 502) ≤ largest binary64 =
+        lin tt (reify atom) unfold follows in tt in
+    (lin (h0 & big) (reify atom) unfold follows in tt,
+     lin (h1 & big) (reify atom) unfold follows in tt)
+
+-- Product bound: if `0 <= a <= 1` and `0 <= x <= B`, then `0 <= a * x <= B`.
+prob_mul_bound : (a x B : ℚ) → 𝟘 ≤ a → a ≤ 𝟙 → 𝟘 ≤ x → x ≤ B → (𝟘 ≤ a * x) × (a * x ≤ B)
+prob_mul_bound a x B ha0 ha1 hx0 hx1 =
+    let h1a : 𝟘 ≤ 𝟙 - a = lin ha1 (reify atom) unfold follows in tt in
+    let h1 : 𝟘 ≤ (𝟙 - a) * x = lin (h1a ✕ hx0) (reify atom) unfold follows in tt in
+    (lin (ha0 ✕ hx0) (reify atom) unfold follows in tt,
+     lin (h1 & hx1) (reify atom) unfold follows in tt)
+
+-- ---- 1. `phmm_prior_f32`
+
+pub phmm_prior_f32_proof : needs.phmm_prior_f32-goal
+unfolding model.phmm_prior_f32
+phmm_prior_f32_proof r h pm pmis (hpm, hpmis) = go (eqb r h) refl
+  where
+    go : (c : Bool) → c ≡ eqb r h
+        → specs.Prob (cond c pm pmis) × ((r ≡ h) → cond c pm pmis ≡ pm) × (((r ≡ h) → ⊥) → cond c pm pmis ≡ pmis)
+    go true hc = (hpm, λ _. refl, λ hne. absurd (hne ((eqb-eq-true_iff r h).0 (sym hc))))
+    go false hc = (hpmis, λ heq. absurd (true≢false (sym ((eqb-eq-true_iff r h).1 heq) ∙ sym hc)), λ _. refl)
+
+-- ---- 2–4. `phmm_cell_m_f32`, `phmm_cell_i_f32`, `phmm_cell_d_f32`
+
+f32_prob_mul : (a x : Float) → specs.Prob a → specs.StateF32 x → specs.StateF32 (f32_mul a x)
+f32_prob_mul a x (af, a0, a1) (xf, x0, x1) =
+    let (p0, p1) = prob_mul_bound (val a) (val x) (nat (2 ^ 120)) a0 a1 x0 x1 in
+    let (rf, rv) = mul_val binary32 a x af xf
+        (in_range32_122 _ p0 (lin p1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary32 _ p0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 _ _ p1 & fl32_2_120) (reify atom) unfold follows in tt)
+
+pub phmm_cell_i_f32_proof : needs.phmm_cell_i_f32-goal
+unfolding model.phmm_cell_i_f32
+phmm_cell_i_f32_proof mi ii m_up i_up ((hmi, hii), hm, hi) =
+    let (t1f, t10, t11) = f32_prob_mul mi m_up hmi hm in
+    let (t2f, t20, t21) = f32_prob_mul ii i_up hii hi in
+    let s0 : 𝟘 ≤ val (f32_mul mi m_up) + val (f32_mul ii i_up) = lin (t10 & t20) (reify atom) unfold follows in tt in
+    let s1 : val (f32_mul mi m_up) + val (f32_mul ii i_up) ≤ nat (2 ^ 121) = lin (t11 & t21) (reify atom) unfold follows in tt in
+    let (rf, rv) = add_val binary32 (f32_mul mi m_up) (f32_mul ii i_up) t1f t2f
+        (in_range32_122 _ s0 (lin s1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary32 _ s0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 _ _ s1 & fl32_2_121) (reify atom) unfold follows in tt)
+
+pub phmm_cell_d_f32_proof : needs.phmm_cell_d_f32-goal
+unfolding model.phmm_cell_d_f32
+phmm_cell_d_f32_proof md dd m_left d_left ((hmd, hdd), hm, hd) =
+    let (t1f, t10, t11) = f32_prob_mul md m_left hmd hm in
+    let (t2f, t20, t21) = f32_prob_mul dd d_left hdd hd in
+    let s0 : 𝟘 ≤ val (f32_mul md m_left) + val (f32_mul dd d_left) = lin (t10 & t20) (reify atom) unfold follows in tt in
+    let s1 : val (f32_mul md m_left) + val (f32_mul dd d_left) ≤ nat (2 ^ 121) = lin (t11 & t21) (reify atom) unfold follows in tt in
+    let (rf, rv) = add_val binary32 (f32_mul md m_left) (f32_mul dd d_left) t1f t2f
+        (in_range32_122 _ s0 (lin s1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary32 _ s0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 _ _ s1 & fl32_2_121) (reify atom) unfold follows in tt)
+
+pub phmm_cell_m_f32_proof : needs.phmm_cell_m_f32-goal
+unfolding model.phmm_cell_m_f32
+phmm_cell_m_f32_proof prior mm im dm m_d i_d d_d ((pf, p0, p1), (hmm, him, hdm), hm, hi, hd) =
+    let (t1f, t10, t11) = f32_prob_mul mm m_d hmm hm in
+    let (t2f, t20, t21) = f32_prob_mul im i_d him hi in
+    let (t3f, t30, t31) = f32_prob_mul dm d_d hdm hd in
+    let t1 = f32_mul mm m_d in
+    let t2 = f32_mul im i_d in
+    let t3 = f32_mul dm d_d in
+    let s12_0 : 𝟘 ≤ val t1 + val t2 = lin (t10 & t20) (reify atom) unfold follows in tt in
+    let s12_1 : val t1 + val t2 ≤ nat (2 ^ 121) = lin (t11 & t21) (reify atom) unfold follows in tt in
+    let (a12f, a12v) = add_val binary32 t1 t2 t1f t2f
+        (in_range32_122 _ s12_0 (lin s12_1 (reify atom) unfold follows in tt)) in
+    let a12 = f32_add t1 t2 in
+    let a12_0 : 𝟘 ≤ val a12 = lin (a12v & fl_nonneg binary32 _ s12_0) (reify atom) unfold follows in tt in
+    let a12_1 : val a12 ≤ nat (2 ^ 121) = lin (a12v & fl_mono binary32 _ _ s12_1 & fl32_2_121) (reify atom) unfold follows in tt in
+    let s_0 : 𝟘 ≤ val a12 + val t3 = lin (a12_0 & t30) (reify atom) unfold follows in tt in
+    let s_1 : val a12 + val t3 ≤ nat (2 ^ 122) = lin (a12_1 & t31) (reify atom) unfold follows in tt in
+    let (sf, sv) = add_val binary32 a12 t3 a12f t3f (in_range32_122 _ s_0 s_1) in
+    let s = f32_add a12 t3 in
+    let s_v0 : 𝟘 ≤ val s = lin (sv & fl_nonneg binary32 _ s_0) (reify atom) unfold follows in tt in
+    let s_v1 : val s ≤ nat (2 ^ 122) = lin (sv & fl_mono binary32 _ _ s_1 & fl32_2_122) (reify atom) unfold follows in tt in
+    let (m0, m1) = prob_mul_bound (val prior) (val s) (nat (2 ^ 122)) p0 p1 s_v0 s_v1 in
+    let (rf, rv) = mul_val binary32 prior s pf sf (in_range32_122 _ m0 m1) in
+    (rf,
+     lin (rv & fl_nonneg binary32 _ m0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary32 _ _ m1 & fl32_2_122) (reify atom) unfold follows in tt)
+
+-- ---- 5. `phmm_needs_f64`: exact normal-range acceptance guard (`acc >= 2^-93`)
+
+lit_thresh_f32 : HasVal (f32_div (f32_div (f32_div (f32_of_nat 1) (f32_of_nat 16777216)) (f32_of_nat 16777216)) (f32_mul (f32_of_nat 16777216) (f32_of_nat 2097152))) specs.F32_MIN_ACC
+unfolding val
+lit_thresh_f32 = (tt, ring (reify atom) unfold alike in tt)
+
+pub phmm_needs_f64_proof : needs.phmm_needs_f64-goal
+unfolding model.phmm_needs_f64
+phmm_needs_f64_proof acc hfin hfalse =
+    let thr = f32_div (f32_div (f32_div (f32_of_nat 1) (f32_of_nat 16777216)) (f32_of_nat 16777216)) (f32_mul (f32_of_nat 16777216) (f32_of_nat 2097152)) in
+    let hnot_lt : ¬ (val acc < val thr) =
+        λ hlt.
+            let ht : T (f32_lt acc thr) = (lt_iff acc thr hfin lit_thresh_f32.0).1 hlt in
+            subst T hfalse ht in
+    lin (hnot_lt & lit_thresh_f32.1) (reify atom) unfold follows in tt
+
+-- ---- 6. `phmm_step16_f32`
+
+pub phmm_step16_f32_proof : needs.phmm_step16_f32-goal
+unfolding model.phmm_step16_f32
+phmm_step16_f32_proof pr mm im dm mi ii md dd mdg idg ddg mu iu ml dl (hpr, hmt, hgi, hgd, hmdg, hidg, hddg, hmu, hiu, hml, hdl) =
+    ((phmm_cell_m_f32_proof pr.l0 mm.l0 im.l0 dm.l0 mdg.l0 idg.l0 ddg.l0 (hpr.0, hmt.0, hmdg.0, hidg.0, hddg.0),
+      phmm_cell_m_f32_proof pr.l1 mm.l1 im.l1 dm.l1 mdg.l1 idg.l1 ddg.l1 (hpr.1, hmt.1, hmdg.1, hidg.1, hddg.1),
+      phmm_cell_m_f32_proof pr.l2 mm.l2 im.l2 dm.l2 mdg.l2 idg.l2 ddg.l2 (hpr.2, hmt.2, hmdg.2, hidg.2, hddg.2),
+      phmm_cell_m_f32_proof pr.l3 mm.l3 im.l3 dm.l3 mdg.l3 idg.l3 ddg.l3 (hpr.3, hmt.3, hmdg.3, hidg.3, hddg.3),
+      phmm_cell_m_f32_proof pr.l4 mm.l4 im.l4 dm.l4 mdg.l4 idg.l4 ddg.l4 (hpr.4, hmt.4, hmdg.4, hidg.4, hddg.4),
+      phmm_cell_m_f32_proof pr.l5 mm.l5 im.l5 dm.l5 mdg.l5 idg.l5 ddg.l5 (hpr.5, hmt.5, hmdg.5, hidg.5, hddg.5),
+      phmm_cell_m_f32_proof pr.l6 mm.l6 im.l6 dm.l6 mdg.l6 idg.l6 ddg.l6 (hpr.6, hmt.6, hmdg.6, hidg.6, hddg.6),
+      phmm_cell_m_f32_proof pr.l7 mm.l7 im.l7 dm.l7 mdg.l7 idg.l7 ddg.l7 (hpr.7, hmt.7, hmdg.7, hidg.7, hddg.7),
+      phmm_cell_m_f32_proof pr.l8 mm.l8 im.l8 dm.l8 mdg.l8 idg.l8 ddg.l8 (hpr.8, hmt.8, hmdg.8, hidg.8, hddg.8),
+      phmm_cell_m_f32_proof pr.l9 mm.l9 im.l9 dm.l9 mdg.l9 idg.l9 ddg.l9 (hpr.9, hmt.9, hmdg.9, hidg.9, hddg.9),
+      phmm_cell_m_f32_proof pr.l10 mm.l10 im.l10 dm.l10 mdg.l10 idg.l10 ddg.l10 (hpr.10, hmt.10, hmdg.10, hidg.10, hddg.10),
+      phmm_cell_m_f32_proof pr.l11 mm.l11 im.l11 dm.l11 mdg.l11 idg.l11 ddg.l11 (hpr.11, hmt.11, hmdg.11, hidg.11, hddg.11),
+      phmm_cell_m_f32_proof pr.l12 mm.l12 im.l12 dm.l12 mdg.l12 idg.l12 ddg.l12 (hpr.12, hmt.12, hmdg.12, hidg.12, hddg.12),
+      phmm_cell_m_f32_proof pr.l13 mm.l13 im.l13 dm.l13 mdg.l13 idg.l13 ddg.l13 (hpr.13, hmt.13, hmdg.13, hidg.13, hddg.13),
+      phmm_cell_m_f32_proof pr.l14 mm.l14 im.l14 dm.l14 mdg.l14 idg.l14 ddg.l14 (hpr.14, hmt.14, hmdg.14, hidg.14, hddg.14),
+      phmm_cell_m_f32_proof pr.l15 mm.l15 im.l15 dm.l15 mdg.l15 idg.l15 ddg.l15 (hpr.15, hmt.15, hmdg.15, hidg.15, hddg.15)),
+     (phmm_cell_i_f32_proof mi.l0 ii.l0 mu.l0 iu.l0 (hgi.0, hmu.0, hiu.0),
+      phmm_cell_i_f32_proof mi.l1 ii.l1 mu.l1 iu.l1 (hgi.1, hmu.1, hiu.1),
+      phmm_cell_i_f32_proof mi.l2 ii.l2 mu.l2 iu.l2 (hgi.2, hmu.2, hiu.2),
+      phmm_cell_i_f32_proof mi.l3 ii.l3 mu.l3 iu.l3 (hgi.3, hmu.3, hiu.3),
+      phmm_cell_i_f32_proof mi.l4 ii.l4 mu.l4 iu.l4 (hgi.4, hmu.4, hiu.4),
+      phmm_cell_i_f32_proof mi.l5 ii.l5 mu.l5 iu.l5 (hgi.5, hmu.5, hiu.5),
+      phmm_cell_i_f32_proof mi.l6 ii.l6 mu.l6 iu.l6 (hgi.6, hmu.6, hiu.6),
+      phmm_cell_i_f32_proof mi.l7 ii.l7 mu.l7 iu.l7 (hgi.7, hmu.7, hiu.7),
+      phmm_cell_i_f32_proof mi.l8 ii.l8 mu.l8 iu.l8 (hgi.8, hmu.8, hiu.8),
+      phmm_cell_i_f32_proof mi.l9 ii.l9 mu.l9 iu.l9 (hgi.9, hmu.9, hiu.9),
+      phmm_cell_i_f32_proof mi.l10 ii.l10 mu.l10 iu.l10 (hgi.10, hmu.10, hiu.10),
+      phmm_cell_i_f32_proof mi.l11 ii.l11 mu.l11 iu.l11 (hgi.11, hmu.11, hiu.11),
+      phmm_cell_i_f32_proof mi.l12 ii.l12 mu.l12 iu.l12 (hgi.12, hmu.12, hiu.12),
+      phmm_cell_i_f32_proof mi.l13 ii.l13 mu.l13 iu.l13 (hgi.13, hmu.13, hiu.13),
+      phmm_cell_i_f32_proof mi.l14 ii.l14 mu.l14 iu.l14 (hgi.14, hmu.14, hiu.14),
+      phmm_cell_i_f32_proof mi.l15 ii.l15 mu.l15 iu.l15 (hgi.15, hmu.15, hiu.15)),
+     (phmm_cell_d_f32_proof md.l0 dd.l0 ml.l0 dl.l0 (hgd.0, hml.0, hdl.0),
+      phmm_cell_d_f32_proof md.l1 dd.l1 ml.l1 dl.l1 (hgd.1, hml.1, hdl.1),
+      phmm_cell_d_f32_proof md.l2 dd.l2 ml.l2 dl.l2 (hgd.2, hml.2, hdl.2),
+      phmm_cell_d_f32_proof md.l3 dd.l3 ml.l3 dl.l3 (hgd.3, hml.3, hdl.3),
+      phmm_cell_d_f32_proof md.l4 dd.l4 ml.l4 dl.l4 (hgd.4, hml.4, hdl.4),
+      phmm_cell_d_f32_proof md.l5 dd.l5 ml.l5 dl.l5 (hgd.5, hml.5, hdl.5),
+      phmm_cell_d_f32_proof md.l6 dd.l6 ml.l6 dl.l6 (hgd.6, hml.6, hdl.6),
+      phmm_cell_d_f32_proof md.l7 dd.l7 ml.l7 dl.l7 (hgd.7, hml.7, hdl.7),
+      phmm_cell_d_f32_proof md.l8 dd.l8 ml.l8 dl.l8 (hgd.8, hml.8, hdl.8),
+      phmm_cell_d_f32_proof md.l9 dd.l9 ml.l9 dl.l9 (hgd.9, hml.9, hdl.9),
+      phmm_cell_d_f32_proof md.l10 dd.l10 ml.l10 dl.l10 (hgd.10, hml.10, hdl.10),
+      phmm_cell_d_f32_proof md.l11 dd.l11 ml.l11 dl.l11 (hgd.11, hml.11, hdl.11),
+      phmm_cell_d_f32_proof md.l12 dd.l12 ml.l12 dl.l12 (hgd.12, hml.12, hdl.12),
+      phmm_cell_d_f32_proof md.l13 dd.l13 ml.l13 dl.l13 (hgd.13, hml.13, hdl.13),
+      phmm_cell_d_f32_proof md.l14 dd.l14 ml.l14 dl.l14 (hgd.14, hml.14, hdl.14),
+      phmm_cell_d_f32_proof md.l15 dd.l15 ml.l15 dl.l15 (hgd.15, hml.15, hdl.15)),
+     refl, refl, refl, refl, refl, refl)
+
+-- ---- 7–10. `phmm_cell_m_f64`, `phmm_cell_i_f64`, `phmm_cell_d_f64`, `phmm_step8_f64`
+
+f64_prob_mul : (a x : Float) → specs.Prob a → specs.StateF64 x → specs.StateF64 (f64_mul a x)
+f64_prob_mul a x (af, a0, a1) (xf, x0, x1) =
+    let (p0, p1) = prob_mul_bound (val a) (val x) (nat (2 ^ 500)) a0 a1 x0 x1 in
+    let (rf, rv) = mul_val binary64 a x af xf
+        (in_range64_502 _ p0 (lin p1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary64 _ p0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary64 _ _ p1 & fl64_2_500) (reify atom) unfold follows in tt)
+
+pub phmm_cell_i_f64_proof : needs.phmm_cell_i_f64-goal
+unfolding model.phmm_cell_i_f64
+phmm_cell_i_f64_proof mi ii m_up i_up ((hmi, hii), hm, hi) =
+    let (t1f, t10, t11) = f64_prob_mul mi m_up hmi hm in
+    let (t2f, t20, t21) = f64_prob_mul ii i_up hii hi in
+    let s0 : 𝟘 ≤ val (f64_mul mi m_up) + val (f64_mul ii i_up) = lin (t10 & t20) (reify atom) unfold follows in tt in
+    let s1 : val (f64_mul mi m_up) + val (f64_mul ii i_up) ≤ nat (2 ^ 501) = lin (t11 & t21) (reify atom) unfold follows in tt in
+    let (rf, rv) = add_val binary64 (f64_mul mi m_up) (f64_mul ii i_up) t1f t2f
+        (in_range64_502 _ s0 (lin s1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary64 _ s0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary64 _ _ s1 & fl64_2_501) (reify atom) unfold follows in tt)
+
+pub phmm_cell_d_f64_proof : needs.phmm_cell_d_f64-goal
+unfolding model.phmm_cell_d_f64
+phmm_cell_d_f64_proof md dd m_left d_left ((hmd, hdd), hm, hd) =
+    let (t1f, t10, t11) = f64_prob_mul md m_left hmd hm in
+    let (t2f, t20, t21) = f64_prob_mul dd d_left hdd hd in
+    let s0 : 𝟘 ≤ val (f64_mul md m_left) + val (f64_mul dd d_left) = lin (t10 & t20) (reify atom) unfold follows in tt in
+    let s1 : val (f64_mul md m_left) + val (f64_mul dd d_left) ≤ nat (2 ^ 501) = lin (t11 & t21) (reify atom) unfold follows in tt in
+    let (rf, rv) = add_val binary64 (f64_mul md m_left) (f64_mul dd d_left) t1f t2f
+        (in_range64_502 _ s0 (lin s1 (reify atom) unfold follows in tt)) in
+    (rf,
+     lin (rv & fl_nonneg binary64 _ s0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary64 _ _ s1 & fl64_2_501) (reify atom) unfold follows in tt)
+
+pub phmm_cell_m_f64_proof : needs.phmm_cell_m_f64-goal
+unfolding model.phmm_cell_m_f64
+phmm_cell_m_f64_proof prior mm im dm m_d i_d d_d ((pf, p0, p1), (hmm, him, hdm), hm, hi, hd) =
+    let (t1f, t10, t11) = f64_prob_mul mm m_d hmm hm in
+    let (t2f, t20, t21) = f64_prob_mul im i_d him hi in
+    let (t3f, t30, t31) = f64_prob_mul dm d_d hdm hd in
+    let t1 = f64_mul mm m_d in
+    let t2 = f64_mul im i_d in
+    let t3 = f64_mul dm d_d in
+    let s12_0 : 𝟘 ≤ val t1 + val t2 = lin (t10 & t20) (reify atom) unfold follows in tt in
+    let s12_1 : val t1 + val t2 ≤ nat (2 ^ 501) = lin (t11 & t21) (reify atom) unfold follows in tt in
+    let (a12f, a12v) = add_val binary64 t1 t2 t1f t2f
+        (in_range64_502 _ s12_0 (lin s12_1 (reify atom) unfold follows in tt)) in
+    let a12 = f64_add t1 t2 in
+    let a12_0 : 𝟘 ≤ val a12 = lin (a12v & fl_nonneg binary64 _ s12_0) (reify atom) unfold follows in tt in
+    let a12_1 : val a12 ≤ nat (2 ^ 501) = lin (a12v & fl_mono binary64 _ _ s12_1 & fl64_2_501) (reify atom) unfold follows in tt in
+    let s_0 : 𝟘 ≤ val a12 + val t3 = lin (a12_0 & t30) (reify atom) unfold follows in tt in
+    let s_1 : val a12 + val t3 ≤ nat (2 ^ 502) = lin (a12_1 & t31) (reify atom) unfold follows in tt in
+    let (sf, sv) = add_val binary64 a12 t3 a12f t3f (in_range64_502 _ s_0 s_1) in
+    let s = f64_add a12 t3 in
+    let s_v0 : 𝟘 ≤ val s = lin (sv & fl_nonneg binary64 _ s_0) (reify atom) unfold follows in tt in
+    let s_v1 : val s ≤ nat (2 ^ 502) = lin (sv & fl_mono binary64 _ _ s_1 & fl64_2_502) (reify atom) unfold follows in tt in
+    let (m0, m1) = prob_mul_bound (val prior) (val s) (nat (2 ^ 502)) p0 p1 s_v0 s_v1 in
+    let (rf, rv) = mul_val binary64 prior s pf sf (in_range64_502 _ m0 m1) in
+    (rf,
+     lin (rv & fl_nonneg binary64 _ m0) (reify atom) unfold follows in tt,
+     lin (rv & fl_mono binary64 _ _ m1 & fl64_2_502) (reify atom) unfold follows in tt)
+
+pub phmm_step8_f64_proof : needs.phmm_step8_f64-goal
+unfolding model.phmm_step8_f64
+phmm_step8_f64_proof pr mm im dm mi ii md dd mdg idg ddg mu iu ml dl (hpr, hmt, hgi, hgd, hmdg, hidg, hddg, hmu, hiu, hml, hdl) =
+    ((phmm_cell_m_f64_proof pr.l0 mm.l0 im.l0 dm.l0 mdg.l0 idg.l0 ddg.l0 (hpr.0, hmt.0, hmdg.0, hidg.0, hddg.0),
+      phmm_cell_m_f64_proof pr.l1 mm.l1 im.l1 dm.l1 mdg.l1 idg.l1 ddg.l1 (hpr.1, hmt.1, hmdg.1, hidg.1, hddg.1),
+      phmm_cell_m_f64_proof pr.l2 mm.l2 im.l2 dm.l2 mdg.l2 idg.l2 ddg.l2 (hpr.2, hmt.2, hmdg.2, hidg.2, hddg.2),
+      phmm_cell_m_f64_proof pr.l3 mm.l3 im.l3 dm.l3 mdg.l3 idg.l3 ddg.l3 (hpr.3, hmt.3, hmdg.3, hidg.3, hddg.3),
+      phmm_cell_m_f64_proof pr.l4 mm.l4 im.l4 dm.l4 mdg.l4 idg.l4 ddg.l4 (hpr.4, hmt.4, hmdg.4, hidg.4, hddg.4),
+      phmm_cell_m_f64_proof pr.l5 mm.l5 im.l5 dm.l5 mdg.l5 idg.l5 ddg.l5 (hpr.5, hmt.5, hmdg.5, hidg.5, hddg.5),
+      phmm_cell_m_f64_proof pr.l6 mm.l6 im.l6 dm.l6 mdg.l6 idg.l6 ddg.l6 (hpr.6, hmt.6, hmdg.6, hidg.6, hddg.6),
+      phmm_cell_m_f64_proof pr.l7 mm.l7 im.l7 dm.l7 mdg.l7 idg.l7 ddg.l7 (hpr.7, hmt.7, hmdg.7, hidg.7, hddg.7)),
+     (phmm_cell_i_f64_proof mi.l0 ii.l0 mu.l0 iu.l0 (hgi.0, hmu.0, hiu.0),
+      phmm_cell_i_f64_proof mi.l1 ii.l1 mu.l1 iu.l1 (hgi.1, hmu.1, hiu.1),
+      phmm_cell_i_f64_proof mi.l2 ii.l2 mu.l2 iu.l2 (hgi.2, hmu.2, hiu.2),
+      phmm_cell_i_f64_proof mi.l3 ii.l3 mu.l3 iu.l3 (hgi.3, hmu.3, hiu.3),
+      phmm_cell_i_f64_proof mi.l4 ii.l4 mu.l4 iu.l4 (hgi.4, hmu.4, hiu.4),
+      phmm_cell_i_f64_proof mi.l5 ii.l5 mu.l5 iu.l5 (hgi.5, hmu.5, hiu.5),
+      phmm_cell_i_f64_proof mi.l6 ii.l6 mu.l6 iu.l6 (hgi.6, hmu.6, hiu.6),
+      phmm_cell_i_f64_proof mi.l7 ii.l7 mu.l7 iu.l7 (hgi.7, hmu.7, hiu.7)),
+     (phmm_cell_d_f64_proof md.l0 dd.l0 ml.l0 dl.l0 (hgd.0, hml.0, hdl.0),
+      phmm_cell_d_f64_proof md.l1 dd.l1 ml.l1 dl.l1 (hgd.1, hml.1, hdl.1),
+      phmm_cell_d_f64_proof md.l2 dd.l2 ml.l2 dl.l2 (hgd.2, hml.2, hdl.2),
+      phmm_cell_d_f64_proof md.l3 dd.l3 ml.l3 dl.l3 (hgd.3, hml.3, hdl.3),
+      phmm_cell_d_f64_proof md.l4 dd.l4 ml.l4 dl.l4 (hgd.4, hml.4, hdl.4),
+      phmm_cell_d_f64_proof md.l5 dd.l5 ml.l5 dl.l5 (hgd.5, hml.5, hdl.5),
+      phmm_cell_d_f64_proof md.l6 dd.l6 ml.l6 dl.l6 (hgd.6, hml.6, hdl.6),
+      phmm_cell_d_f64_proof md.l7 dd.l7 ml.l7 dl.l7 (hgd.7, hml.7, hdl.7)),
+     refl, refl, refl, refl, refl, refl)
+
+pub verified : needs.AllVerified
+verified = record {
+  phmm_prior_f32_ok = phmm_prior_f32_proof;
+  phmm_cell_m_f32_ok = phmm_cell_m_f32_proof;
+  phmm_cell_i_f32_ok = phmm_cell_i_f32_proof;
+  phmm_cell_d_f32_ok = phmm_cell_d_f32_proof;
+  phmm_needs_f64_ok = phmm_needs_f64_proof;
+  phmm_step16_f32_ok = phmm_step16_f32_proof;
+  phmm_cell_m_f64_ok = phmm_cell_m_f64_proof;
+  phmm_cell_i_f64_ok = phmm_cell_i_f64_proof;
+  phmm_cell_d_f64_ok = phmm_cell_d_f64_proof;
+  phmm_step8_f64_ok = phmm_step8_f64_proof
+}

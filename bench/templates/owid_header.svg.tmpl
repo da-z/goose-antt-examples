@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{w}} {{h}}" width="{{w}}" height="{{h}}" role="img" aria-label="{{title}}">
+  <defs>
+    <style>
+      .paper { fill: #ffffff; }
+      .title { font: 700 20px Georgia, 'Times New Roman', serif; fill: #1d3d63; }
+      .sub { font: 400 12.5px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #5b6b7c; }
+      .lbl { font: 500 12.5px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #1d3d63; }
+      .val { font: 600 12px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #1d3d63; font-variant-numeric: tabular-nums; }
+      .val-neg { font: 600 12px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #9a3412; font-variant-numeric: tabular-nums; }
+      .dim { font: 400 11px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #64748b; font-variant-numeric: tabular-nums; }
+      .axis { font: 400 11px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #64748b; font-variant-numeric: tabular-nums; }
+      .ref-lbl { font: 600 11px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #1d3d63; }
+      .foot { font: 400 10.5px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; fill: #64748b; }
+      .grid { stroke: #e8eef3; stroke-width: 1; }
+      .zero { stroke: #94a3b8; stroke-width: 1; }
+      .ref { stroke: #1d3d63; stroke-width: 1.25; }
+      .ref-dash { stroke: #64748b; stroke-width: 1.25; stroke-dasharray: 3 3; }
+      .bar-pos { fill: #2563eb; }
+      .bar-neg { fill: #c2410c; }
+      .stem { stroke: #cbd5e1; stroke-width: 2; }
+      .stem-hi { stroke: #93c5fd; stroke-width: 2; }
+      .dot-hi { fill: #1d4ed8; }
+      .dot-lo { fill: #64748b; }
+    </style>
+  </defs>
+  <rect class="paper" x="0" y="0" width="{{w}}" height="{{h}}"/>
+  <text class="title" x="24" y="36">{{title}}</text>
+  <text class="sub" x="24" y="57">{{subtitle}}</text>
