@@ -1,5 +1,8 @@
 # Goose AnTT Examples & SOTA Benchmarks
 
+> [!WARNING]
+> **Experimental & moving target:** This project is experimental and under active development. APIs, file layouts, CLI flags, and behavior may change without notice, and it is not intended for production use yet.
+
 **Verified examples, zero-axiom AnTT proofs, GPU compute suites, renders, and CPU/GPU SOTA benchmarks for [da-z/goose-antt](https://github.com/da-z/goose-antt).**
 
 > The core `goose-antt` verifier, Goose-to-SPIR-V GPU compiler, static GPU safety checker, and headless Vulkan 1.4 runtime live in **[da-z/goose-antt](https://github.com/da-z/goose-antt)** (mounted here at `upstream/goose-antt/`). Clone with `git clone --recursive https://github.com/da-z/goose-antt-examples`.
