@@ -37,8 +37,8 @@ All 8 kernels in `ssm_core.goose` are proved in AnTT (`proofs/Lib.antt`) with ze
 ## Commands
 
 ```sh
-./bin/goose-antt verify examples/ssm_hyena --no-cache --core
-./bin/goose-antt audit examples/ssm_hyena
-./bin/goose run examples/ssm_hyena/main.goose -- --bench
-./bin/goose-antt compile-gpu gpu/ssm_hyena_kernels.goose gpu/ssm_hyena_shaders.goose examples/ssm_hyena
+./upstream/goose-antt/bin/goose-antt verify examples/ssm_hyena --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/ssm_hyena
+goose run examples/ssm_hyena/main.goose -- --bench
+./upstream/goose-antt/bin/goose-antt compile-gpu gpu/ssm_hyena_kernels.goose gpu/ssm_hyena_shaders.goose examples/ssm_hyena
 ```

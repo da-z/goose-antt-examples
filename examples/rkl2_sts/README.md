@@ -48,9 +48,9 @@ eliminates catastrophic cancellation and enables a **bit-for-bit exact constant-
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/rkl2_sts --core
+./upstream/goose-antt/bin/goose-antt verify examples/rkl2_sts --core
 
 # Build & run CPU AVX-512 benchmark (128x128x64, T = 144.0)
-GOOSE_CC=clang ./bin/goose build --simd native examples/rkl2_sts/main.goose -o /tmp/goose-antt/rkl2_sts
+GOOSE_CC=clang goose build --simd native examples/rkl2_sts/main.goose -o /tmp/goose-antt/rkl2_sts
 GOOSE_THREADS=16 /tmp/goose-antt/rkl2_sts --bench
 ```

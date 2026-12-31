@@ -3,67 +3,68 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GOOSE="${GOOSE_BIN:-$([ -x "$ROOT/bin/goose" ] && echo "$ROOT/bin/goose" || echo goose)}"
 BIN="${TMPDIR:-/tmp}/goose-gpu-bin"
 mkdir -p "$BIN"
 trap 'rm -rf "$BIN"' EXIT
 
 echo "=== 1. Compiling idiomatic Goose GPU kernels + AnTT-verified cores ==="
 (cd "$ROOT" && \
-    ./bin/goose-antt compile-gpu gpu/epi_seir_kernels.goose gpu/epi_seir_shaders.goose examples/epi_seir && \
-    ./bin/goose-antt compile-gpu gpu/hh_kernels.goose gpu/hh_shaders.goose examples/hodgkin_huxley && \
-    ./bin/goose-antt compile-gpu gpu/qchem_kernels.goose gpu/qchem_shaders.goose examples/quantum_chem && \
-    ./bin/goose-antt compile-gpu gpu/mri_cs_kernels.goose gpu/mri_cs_shaders.goose examples/mri_cs && \
-    ./bin/goose-antt compile-gpu gpu/cryo_em_kernels.goose gpu/cryo_em_shaders.goose examples/cryo_em && \
-    ./bin/goose-antt compile-gpu gpu/protein_evo_kernels.goose gpu/protein_evo_shaders.goose examples/protein_evo && \
-    ./bin/goose-antt compile-gpu gpu/protein_evo_tc_kernels.goose gpu/protein_evo_tc_shaders.goose examples/protein_evo && \
-    ./bin/goose-antt compile-gpu gpu/flash_attn_kernels.goose gpu/flash_attn_shaders.goose examples/flash_attn && \
-    ./bin/goose-antt compile-gpu gpu/flash_attn_tc_kernels.goose gpu/flash_attn_tc_shaders.goose examples/flash_attn && \
-    ./bin/goose-antt compile-gpu gpu/rkl2_sts_kernels.goose gpu/rkl2_sts_shaders.goose examples/rkl2_sts && \
-    ./bin/goose-antt compile-gpu gpu/cryo_bnb_kernels.goose gpu/cryo_bnb_shaders.goose examples/cryo_bnb && \
-    ./bin/goose-antt compile-gpu gpu/sparse_flash_kernels.goose gpu/sparse_flash_shaders.goose examples/sparse_flash && \
-    ./bin/goose-antt compile-gpu gpu/fmm_nbody_kernels.goose gpu/fmm_nbody_shaders.goose examples/fmm_nbody && \
-    ./bin/goose-antt compile-gpu gpu/multigrid_3d_kernels.goose gpu/multigrid_3d_shaders.goose examples/multigrid_3d && \
-    ./bin/goose-antt compile-gpu gpu/lowrank_evo_kernels.goose gpu/lowrank_evo_shaders.goose examples/lowrank_evo && \
-    ./bin/goose-antt compile-gpu gpu/climate_gcm_kernels.goose gpu/climate_gcm_shaders.goose examples/climate_gcm && \
-    ./bin/goose-antt compile-gpu gpu/sinkhorn_ot_kernels.goose gpu/sinkhorn_ot_shaders.goose examples/sinkhorn_ot && \
-    ./bin/goose-antt compile-gpu gpu/ssm_hyena_kernels.goose gpu/ssm_hyena_shaders.goose examples/ssm_hyena && \
-    ./bin/goose-antt compile-gpu gpu/cheb_quantum_kernels.goose gpu/cheb_quantum_shaders.goose examples/cheb_quantum && \
-    ./bin/goose-antt compile-gpu gpu/pq_ann_kernels.goose gpu/pq_ann_shaders.goose examples/pq_ann && \
-    ./bin/goose-antt compile-gpu gpu/var_poisson_cg_kernels.goose gpu/var_poisson_cg_shaders.goose examples/var_poisson_cg && \
-    ./bin/goose-antt compile-gpu gpu/nystrom_gp_kernels.goose gpu/nystrom_gp_shaders.goose examples/nystrom_gp && \
-    ./bin/goose-antt compile-gpu gpu/edt_3d_kernels.goose gpu/edt_3d_shaders.goose examples/edt_3d && \
-    ./bin/goose-antt compile-gpu gpu/ppr_push_kernels.goose gpu/ppr_push_shaders.goose examples/ppr_push && \
-    ./bin/goose-antt compile-gpu gpu/mla_attn_kernels.goose gpu/mla_attn_shaders.goose examples/mla_attn && \
-    ./bin/goose-antt compile-gpu gpu/moe_fused_kernels.goose gpu/moe_fused_shaders.goose examples/moe_fused && \
-    ./bin/goose-antt compile-gpu gpu/moe_fused_tc_kernels.goose gpu/moe_fused_tc_shaders.goose examples/moe_fused && \
-    ./bin/goose-antt compile-gpu gpu/int4_gemv_kernels.goose gpu/int4_gemv_shaders.goose examples/int4_gemv)
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/epi_seir_kernels.goose gpu/epi_seir_shaders.goose examples/epi_seir && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/hh_kernels.goose gpu/hh_shaders.goose examples/hodgkin_huxley && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/qchem_kernels.goose gpu/qchem_shaders.goose examples/quantum_chem && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/mri_cs_kernels.goose gpu/mri_cs_shaders.goose examples/mri_cs && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/cryo_em_kernels.goose gpu/cryo_em_shaders.goose examples/cryo_em && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/protein_evo_kernels.goose gpu/protein_evo_shaders.goose examples/protein_evo && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/protein_evo_tc_kernels.goose gpu/protein_evo_tc_shaders.goose examples/protein_evo && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/flash_attn_kernels.goose gpu/flash_attn_shaders.goose examples/flash_attn && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/flash_attn_tc_kernels.goose gpu/flash_attn_tc_shaders.goose examples/flash_attn && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/rkl2_sts_kernels.goose gpu/rkl2_sts_shaders.goose examples/rkl2_sts && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/cryo_bnb_kernels.goose gpu/cryo_bnb_shaders.goose examples/cryo_bnb && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/sparse_flash_kernels.goose gpu/sparse_flash_shaders.goose examples/sparse_flash && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/fmm_nbody_kernels.goose gpu/fmm_nbody_shaders.goose examples/fmm_nbody && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/multigrid_3d_kernels.goose gpu/multigrid_3d_shaders.goose examples/multigrid_3d && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/lowrank_evo_kernels.goose gpu/lowrank_evo_shaders.goose examples/lowrank_evo && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/climate_gcm_kernels.goose gpu/climate_gcm_shaders.goose examples/climate_gcm && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/sinkhorn_ot_kernels.goose gpu/sinkhorn_ot_shaders.goose examples/sinkhorn_ot && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/ssm_hyena_kernels.goose gpu/ssm_hyena_shaders.goose examples/ssm_hyena && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/cheb_quantum_kernels.goose gpu/cheb_quantum_shaders.goose examples/cheb_quantum && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/pq_ann_kernels.goose gpu/pq_ann_shaders.goose examples/pq_ann && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/var_poisson_cg_kernels.goose gpu/var_poisson_cg_shaders.goose examples/var_poisson_cg && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/nystrom_gp_kernels.goose gpu/nystrom_gp_shaders.goose examples/nystrom_gp && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/edt_3d_kernels.goose gpu/edt_3d_shaders.goose examples/edt_3d && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/ppr_push_kernels.goose gpu/ppr_push_shaders.goose examples/ppr_push && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/mla_attn_kernels.goose gpu/mla_attn_shaders.goose examples/mla_attn && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/moe_fused_kernels.goose gpu/moe_fused_shaders.goose examples/moe_fused && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/moe_fused_tc_kernels.goose gpu/moe_fused_tc_shaders.goose examples/moe_fused && \
+    ./upstream/goose-antt/bin/goose-antt compile-gpu gpu/int4_gemv_kernels.goose gpu/int4_gemv_shaders.goose examples/int4_gemv)
 
 echo "=== 2. Building Goose GPU binaries (embed_shader -> Vulkan 1.4 SPIR-V) ==="
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/epi_seir_gpu.goose" -o "$BIN/goose_epi_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/hh_gpu.goose" -o "$BIN/goose_hh_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/qchem_gpu.goose" -o "$BIN/goose_qchem_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/mri_cs_gpu.goose" -o "$BIN/goose_mri_cs_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/cryo_em_gpu.goose" -o "$BIN/goose_cryo_em_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/protein_evo_gpu.goose" -o "$BIN/goose_protein_evo_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/flash_attn_gpu.goose" -o "$BIN/goose_flash_attn_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/rkl2_sts_gpu.goose" -o "$BIN/goose_rkl2_sts_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/cryo_bnb_gpu.goose" -o "$BIN/goose_cryo_bnb_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/sparse_flash_gpu.goose" -o "$BIN/goose_sparse_flash_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/fmm_nbody_gpu.goose" -o "$BIN/goose_fmm_nbody_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/multigrid_3d_gpu.goose" -o "$BIN/goose_multigrid_3d_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/lowrank_evo_gpu.goose" -o "$BIN/goose_lowrank_evo_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/climate_gcm_gpu.goose" -o "$BIN/goose_climate_gcm_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/sinkhorn_ot_gpu.goose" -o "$BIN/goose_sinkhorn_ot_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/ssm_hyena_gpu.goose" -o "$BIN/goose_ssm_hyena_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/cheb_quantum_gpu.goose" -o "$BIN/goose_cheb_quantum_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/pq_ann_gpu.goose" -o "$BIN/goose_pq_ann_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/var_poisson_cg_gpu.goose" -o "$BIN/goose_var_poisson_cg_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/nystrom_gp_gpu.goose" -o "$BIN/goose_nystrom_gp_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/edt_3d_gpu.goose" -o "$BIN/goose_edt_3d_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/ppr_push_gpu.goose" -o "$BIN/goose_ppr_push_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/mla_attn_gpu.goose" -o "$BIN/goose_mla_attn_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/moe_fused_gpu.goose" -o "$BIN/goose_moe_fused_gpu"
-GOOSE_CC=clang "$ROOT/bin/goose" build "$ROOT/gpu/int4_gemv_gpu.goose" -o "$BIN/goose_int4_gemv_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/epi_seir_gpu.goose" -o "$BIN/goose_epi_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/hh_gpu.goose" -o "$BIN/goose_hh_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/qchem_gpu.goose" -o "$BIN/goose_qchem_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/mri_cs_gpu.goose" -o "$BIN/goose_mri_cs_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/cryo_em_gpu.goose" -o "$BIN/goose_cryo_em_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/protein_evo_gpu.goose" -o "$BIN/goose_protein_evo_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/flash_attn_gpu.goose" -o "$BIN/goose_flash_attn_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/rkl2_sts_gpu.goose" -o "$BIN/goose_rkl2_sts_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/cryo_bnb_gpu.goose" -o "$BIN/goose_cryo_bnb_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/sparse_flash_gpu.goose" -o "$BIN/goose_sparse_flash_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/fmm_nbody_gpu.goose" -o "$BIN/goose_fmm_nbody_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/multigrid_3d_gpu.goose" -o "$BIN/goose_multigrid_3d_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/lowrank_evo_gpu.goose" -o "$BIN/goose_lowrank_evo_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/climate_gcm_gpu.goose" -o "$BIN/goose_climate_gcm_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/sinkhorn_ot_gpu.goose" -o "$BIN/goose_sinkhorn_ot_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/ssm_hyena_gpu.goose" -o "$BIN/goose_ssm_hyena_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/cheb_quantum_gpu.goose" -o "$BIN/goose_cheb_quantum_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/pq_ann_gpu.goose" -o "$BIN/goose_pq_ann_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/var_poisson_cg_gpu.goose" -o "$BIN/goose_var_poisson_cg_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/nystrom_gp_gpu.goose" -o "$BIN/goose_nystrom_gp_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/edt_3d_gpu.goose" -o "$BIN/goose_edt_3d_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/ppr_push_gpu.goose" -o "$BIN/goose_ppr_push_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/mla_attn_gpu.goose" -o "$BIN/goose_mla_attn_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/moe_fused_gpu.goose" -o "$BIN/goose_moe_fused_gpu"
+GOOSE_CC=clang "$GOOSE" build "$ROOT/gpu/int4_gemv_gpu.goose" -o "$BIN/goose_int4_gemv_gpu"
 
 echo "=== 3. Building CUDA 13.5 baselines (-O3 and -O3 --use_fast_math) ==="
 NVCC="${NVCC:-/opt/cuda/bin/nvcc}"

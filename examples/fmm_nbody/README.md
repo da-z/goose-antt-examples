@@ -38,9 +38,9 @@ Direct all-pairs evaluation scales quadratically as $O(N^2)$ (`1.074B` pairs for
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/fmm_nbody --core
+./upstream/goose-antt/bin/goose-antt verify examples/fmm_nbody --core
 
 # Build & run CPU AVX-512 benchmark (N = 32,768 particles, theta = 0.5)
-GOOSE_CC=clang ./bin/goose build --simd native examples/fmm_nbody/main.goose -o /tmp/goose-antt/fmm_nbody
+GOOSE_CC=clang goose build --simd native examples/fmm_nbody/main.goose -o /tmp/goose-antt/fmm_nbody
 GOOSE_THREADS=16 /tmp/goose-antt/fmm_nbody --bench
 ```

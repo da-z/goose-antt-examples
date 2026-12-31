@@ -38,7 +38,7 @@ All 8 contracts verify in `antt-core --kernel proved` with zero axioms, zero hol
 ## Verify & Run
 
 ```sh
-./bin/goose-antt verify examples/moe_fused --no-cache --core
-./bin/goose-antt audit examples/moe_fused
-GOOSE_CC=clang ./bin/goose build --simd native examples/moe_fused/main.goose -o /tmp/moe_fused && /tmp/moe_fused --bench
+./upstream/goose-antt/bin/goose-antt verify examples/moe_fused --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/moe_fused
+GOOSE_CC=clang goose build --simd native examples/moe_fused/main.goose -o /tmp/moe_fused && /tmp/moe_fused --bench
 ```

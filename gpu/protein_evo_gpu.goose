@@ -8,7 +8,7 @@
 // fusing batched 32x64 Vec4 contraction with output gating & residual update in registers!
 
 import std;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import protein_evo_shaders;
 import protein_evo_tc_shaders;
 

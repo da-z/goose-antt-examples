@@ -2,7 +2,7 @@
 // (Vulkan 1.4 SPIR-V, On-Device Expert-Grouped 32x64 SMEM GEMM, zero hand-written GLSL, zero host sync).
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import moe_fused_shaders;
 import moe_fused_tc_shaders;
 

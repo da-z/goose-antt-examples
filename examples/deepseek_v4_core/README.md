@@ -27,7 +27,7 @@ Architecture: 1 Causal Encoder layer (SWA `W=16`) + Single Shared Global Latent 
 ## Verify & Run
 
 ```sh
-./bin/goose-antt verify examples/deepseek_v4_core --no-cache --core
-./bin/goose-antt audit examples/deepseek_v4_core
+./upstream/goose-antt/bin/goose-antt verify examples/deepseek_v4_core --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/deepseek_v4_core
 ./gpu/run_ml_gpu.sh
 ```

@@ -3,7 +3,7 @@
 // + AnTT-verified `examples/multigrid_3d` core via `goose-antt compile-gpu`.
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import multigrid_3d_shaders;
 
 fn make_f32_buf(vals: const f32[:]) -> i64 {

@@ -43,9 +43,9 @@ This package formalizes all eight core CTF, envelope, Wiener-filter, squared-res
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/cryo_em --no-cache --core
-./bin/goose-antt audit examples/cryo_em
-./bin/goose-antt fuzz examples/cryo_em --max-mutants 16 --strict
-GOOSE_CC=clang ./bin/goose build --simd native examples/cryo_em/main.goose -o /tmp/cryo_em && /tmp/cryo_em --bench
+./upstream/goose-antt/bin/goose-antt verify examples/cryo_em --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/cryo_em
+./upstream/goose-antt/bin/goose-antt fuzz examples/cryo_em --max-mutants 16 --strict
+GOOSE_CC=clang goose build --simd native examples/cryo_em/main.goose -o /tmp/cryo_em && /tmp/cryo_em --bench
 ./gpu/run_gpu_bench.sh
 ```

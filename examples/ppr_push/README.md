@@ -28,3 +28,12 @@ All 8 IEEE 754 binary32 contracts and 8 mechanical non-vacuity witnesses (`"chec
 6. `ppr_power_step` — monotone, non-negative power-iteration propagation step.
 7. `ppr_teleport` — monotone seed teleportation injection.
 8. `ppr_accum_res16` — 16-lane AVX-512 SIMD residual accumulation across all 16 lanes.
+
+## Verify and run
+
+```sh
+./upstream/goose-antt/bin/goose-antt verify examples/ppr_push --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/ppr_push
+GOOSE_CC=clang goose build --simd native examples/ppr_push/main.goose -o /tmp/ppr_push
+GOOSE_THREADS=16 /tmp/ppr_push --bench
+```

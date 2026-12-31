@@ -6,7 +6,7 @@
 // Zero hand-written GLSL.
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import rkl2_sts_shaders;
 import rkl2_core from "../examples/rkl2_sts";
 

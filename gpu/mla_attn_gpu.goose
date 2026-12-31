@@ -2,7 +2,7 @@
 // (Vulkan 1.4 SPIR-V, FlashDecoding Split-KV, zero hand-written GLSL, zero host sync).
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import mla_attn_shaders;
 
 fn lcg_next(state: u64&) -> f32 {

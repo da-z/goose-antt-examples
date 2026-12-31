@@ -9,7 +9,7 @@
 
 import std;
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import mri_cs_shaders;
 
 fn make_shepp_logan(n: i64, img: f32[:]) {

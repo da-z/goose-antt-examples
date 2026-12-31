@@ -45,16 +45,16 @@ Run these commands from the repository root:
 
 ```sh
 # Verify all contracts and recheck the proof closure in antt-core
-./bin/goose-antt verify examples/battery_spme --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/battery_spme --no-cache --core
 
 # Audit FFI boundary (0 externs)
-./bin/goose-antt audit examples/battery_spme
+./upstream/goose-antt/bin/goose-antt audit examples/battery_spme
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/battery_spme --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/battery_spme --max-mutants 16
 
 # Build and run the smoke check and 16-thread benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/battery_spme/main.goose -o /tmp/battery_spme
+GOOSE_CC=clang goose build --simd native examples/battery_spme/main.goose -o /tmp/battery_spme
 /tmp/battery_spme
 GOOSE_THREADS=16 /tmp/battery_spme --bench
 ```

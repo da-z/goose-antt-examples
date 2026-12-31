@@ -35,9 +35,9 @@ Large-scale weather and climate general circulation models (ECMWF IFS, NOAA GFS,
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/climate_gcm --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/climate_gcm --no-cache --core
 
 # Build & run CPU 256x256 Semi-Implicit Spectral benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/climate_gcm/main.goose -o /tmp/climate_gcm
+GOOSE_CC=clang goose build --simd native examples/climate_gcm/main.goose -o /tmp/climate_gcm
 /tmp/climate_gcm --bench
 ```

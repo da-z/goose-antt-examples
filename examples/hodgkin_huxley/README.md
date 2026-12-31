@@ -51,16 +51,16 @@ Run these commands from the repository root:
 
 ```sh
 # Verify all contracts and recheck the proof closure in antt-core
-./bin/goose-antt verify examples/hodgkin_huxley --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/hodgkin_huxley --no-cache --core
 
 # Audit FFI boundary (0 externs)
-./bin/goose-antt audit examples/hodgkin_huxley
+./upstream/goose-antt/bin/goose-antt audit examples/hodgkin_huxley
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/hodgkin_huxley --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/hodgkin_huxley --max-mutants 16
 
 # Build and run the smoke check, 16-thread benchmark, or waveform trace
-GOOSE_CC=clang ./bin/goose build --simd native examples/hodgkin_huxley/main.goose -o /tmp/hodgkin_huxley
+GOOSE_CC=clang goose build --simd native examples/hodgkin_huxley/main.goose -o /tmp/hodgkin_huxley
 /tmp/hodgkin_huxley
 GOOSE_THREADS=16 /tmp/hodgkin_huxley --bench
 /tmp/hodgkin_huxley --trace /tmp/hh_trace.ppm

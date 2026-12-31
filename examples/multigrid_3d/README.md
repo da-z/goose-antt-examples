@@ -38,9 +38,9 @@ Single-grid relaxation methods suffer from $O(N^{4/3})$–$O(N^{5/3})$ convergen
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/multigrid_3d --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/multigrid_3d --no-cache --core
 
 # Build & run CPU 128^3 6-level V-Cycle benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/multigrid_3d/main.goose -o /tmp/multigrid_3d
+GOOSE_CC=clang goose build --simd native examples/multigrid_3d/main.goose -o /tmp/multigrid_3d
 /tmp/multigrid_3d --bench
 ```

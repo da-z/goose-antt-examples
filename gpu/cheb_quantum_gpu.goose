@@ -6,7 +6,7 @@
 // compiled from `gpu/cheb_quantum_kernels.goose`.
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import cheb_quantum_shaders;
 
 fn compute_bessel_j(alpha: f64, k_max: i64, out_j: f64[:]) {

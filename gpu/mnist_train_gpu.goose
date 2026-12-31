@@ -9,7 +9,7 @@
 import std;
 import os;
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import mnist_shaders;
 
 fn load_idx_images(path: const u8[:], n_imgs: i64, out: f32[>..]&) -> bool {

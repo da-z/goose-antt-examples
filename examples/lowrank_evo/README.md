@@ -40,9 +40,9 @@ Direct dense evaluation scales cubically as $O(N^3 C)$ (`17.18B` FLOPs at $N = 5
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/lowrank_evo --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/lowrank_evo --no-cache --core
 
 # Build & run CPU N=512 C=64 r=24 benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/lowrank_evo/main.goose -o /tmp/lowrank_evo
+GOOSE_CC=clang goose build --simd native examples/lowrank_evo/main.goose -o /tmp/lowrank_evo
 /tmp/lowrank_evo --bench
 ```

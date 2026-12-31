@@ -55,11 +55,11 @@ else
     echo "Installed upstream Goose compiler to $ROOT/bin/goose"
 fi
 
-# 3. Build the native Goose verifier (`bin/goose-antt.bin`) and benchmark runner (`bin/goose-bench`)
-echo "Building bin/goose-antt.bin..."
-GOOSE_CC="$CC_BIN" "$ROOT/bin/goose" build --simd native "$ROOT/src/main.goose" -o "$ROOT/bin/goose-antt.bin"
+# 3. Build the native Goose verifier (`upstream/goose-antt/bin/goose-antt.bin`) and benchmark runner (`bin/goose-bench`)
+echo "Building upstream/goose-antt/bin/goose-antt.bin..."
+GOOSE_CC="$CC_BIN" "$ROOT/bin/goose" build --simd native "$ROOT/upstream/goose-antt/src/main.goose" -o "$ROOT/upstream/goose-antt/bin/goose-antt.bin"
 
 echo "Building bin/goose-bench..."
 GOOSE_CC="$CC_BIN" "$ROOT/bin/goose" build --simd native "$ROOT/bench/main.goose" -o "$ROOT/bin/goose-bench"
-echo "Done! Verify packages with './bin/goose-antt verify examples/<pkg> --no-cache --core' or run benchmarks with:"
+echo "Done! Verify packages with './upstream/goose-antt/bin/goose-antt verify examples/<pkg> --no-cache --core' or run benchmarks with:"
 echo "  ./bin/goose-bench run --runs 3 --record --label $(hostname -s 2>/dev/null || echo local)"

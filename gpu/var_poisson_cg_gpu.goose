@@ -5,7 +5,7 @@
 // for 64 Jacobi-PCG iterations with zero CSR matrix storage and zero host synchronization.
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import var_poisson_cg_shaders;
 
 fn main() {

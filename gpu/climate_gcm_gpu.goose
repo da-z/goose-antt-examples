@@ -3,7 +3,7 @@
 // + AnTT-verified `examples/climate_gcm` core via `goose-antt compile-gpu`.
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import climate_gcm_shaders;
 
 fn main() {

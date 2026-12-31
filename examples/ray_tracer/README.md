@@ -60,9 +60,9 @@ Measured on an AMD Ryzen 7 9800X3D with 16 threads at 1280x720, 256 samples per 
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/ray_tracer --no-cache --core
-./bin/goose-antt audit examples/ray_tracer
-./bin/goose-antt fuzz examples/ray_tracer --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/ray_tracer --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/ray_tracer
+./upstream/goose-antt/bin/goose-antt fuzz examples/ray_tracer --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/ray_tracer/main.goose -o /tmp/raytracer
 /tmp/raytracer fast stairs 640 360 --stats
 ```

@@ -9,7 +9,7 @@
 
 import std;
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import flash_attn_shaders;
 import flash_attn_tc_shaders;
 

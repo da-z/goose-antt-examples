@@ -44,13 +44,13 @@ Run all commands from the repository root:
 
 ```sh
 # Verify all contracts from a fresh cache and recheck in the proved kernel
-./bin/goose-antt verify examples/tumor_pde --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/tumor_pde --no-cache --core
 
 # Audit the FFI boundary (0 externs)
-./bin/goose-antt audit examples/tumor_pde
+./upstream/goose-antt/bin/goose-antt audit examples/tumor_pde
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/tumor_pde --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/tumor_pde --max-mutants 16
 
 # Build and run the smoke test or 16-thread benchmark
 GOOSE_CC=clang goose build --simd native examples/tumor_pde/main.goose -o tumor_pde

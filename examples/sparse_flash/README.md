@@ -36,9 +36,9 @@ Long-context Transformer attention (genomic foundation models, protein language 
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/sparse_flash --core
+./upstream/goose-antt/bin/goose-antt verify examples/sparse_flash --core
 
 # Build & run CPU AVX-512 benchmark (H = 16, T = 2,048, D = 64)
-GOOSE_CC=clang ./bin/goose build --simd native examples/sparse_flash/main.goose -o /tmp/goose-antt/sparse_flash
+GOOSE_CC=clang goose build --simd native examples/sparse_flash/main.goose -o /tmp/goose-antt/sparse_flash
 GOOSE_THREADS=16 /tmp/goose-antt/sparse_flash --bench
 ```

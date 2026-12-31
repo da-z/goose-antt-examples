@@ -40,9 +40,9 @@ Standard brute-force E-step matchers (even with AVX-512 or cuBLAS SGEMM) evaluat
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/cryo_bnb --core
+./upstream/goose-antt/bin/goose-antt verify examples/cryo_bnb --core
 
 # Build & run CPU AVX-512 benchmark (16,384 particles x 2,048 refs x 128 shells)
-GOOSE_CC=clang ./bin/goose build --simd native examples/cryo_bnb/main.goose -o /tmp/goose-antt/cryo_bnb
+GOOSE_CC=clang goose build --simd native examples/cryo_bnb/main.goose -o /tmp/goose-antt/cryo_bnb
 GOOSE_THREADS=16 /tmp/goose-antt/cryo_bnb --bench
 ```

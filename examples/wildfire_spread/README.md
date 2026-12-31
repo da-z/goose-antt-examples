@@ -44,13 +44,13 @@ Run all commands from the repository root:
 
 ```sh
 # Verify all contracts from a fresh cache and recheck in the proved kernel
-./bin/goose-antt verify examples/wildfire_spread --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/wildfire_spread --no-cache --core
 
 # Audit the FFI boundary (0 externs)
-./bin/goose-antt audit examples/wildfire_spread
+./upstream/goose-antt/bin/goose-antt audit examples/wildfire_spread
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/wildfire_spread --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/wildfire_spread --max-mutants 16
 
 # Build and run the smoke test or 16-thread benchmark
 GOOSE_CC=clang goose build --simd native examples/wildfire_spread/main.goose -o wildfire_spread

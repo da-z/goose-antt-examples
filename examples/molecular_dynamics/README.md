@@ -51,9 +51,9 @@ Measured on an AMD Ryzen 7 9800X3D (8 physical cores) from `bench/results.csv`, 
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/molecular_dynamics --no-cache --core
-./bin/goose-antt audit examples/molecular_dynamics
-./bin/goose-antt fuzz examples/molecular_dynamics --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/molecular_dynamics --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/molecular_dynamics
+./upstream/goose-antt/bin/goose-antt fuzz examples/molecular_dynamics --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/molecular_dynamics/main.goose -o /tmp/molecular_dynamics
 GOOSE_THREADS=8 /tmp/molecular_dynamics
 ```

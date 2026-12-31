@@ -30,8 +30,8 @@ All 8 kernels in `pq_core.goose` are proved in AnTT (`proofs/Lib.antt`) with zer
 ## Commands
 
 ```sh
-./bin/goose-antt verify examples/pq_ann --no-cache --core
-./bin/goose-antt audit examples/pq_ann
-./bin/goose run examples/pq_ann/main.goose -- --bench
-./bin/goose-antt compile-gpu gpu/pq_ann_kernels.goose gpu/pq_ann_shaders.goose examples/pq_ann
+./upstream/goose-antt/bin/goose-antt verify examples/pq_ann --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/pq_ann
+goose run examples/pq_ann/main.goose -- --bench
+./upstream/goose-antt/bin/goose-antt compile-gpu gpu/pq_ann_kernels.goose gpu/pq_ann_shaders.goose examples/pq_ann
 ```

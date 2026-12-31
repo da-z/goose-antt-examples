@@ -31,3 +31,12 @@ All 8 exact `i32` contracts and 8 mechanical non-vacuity witnesses (`"check-non-
 6. `edt_min_sq` — exact `min(d_left, d_right)^2 ∈ [0, 65536]` with zero absorption on seeds.
 7. `edt_clamp_inf` — safe `[0, 65536]` INF clamp with `result <= d`.
 8. `edt_min_sq16` — 16-lane AVX-512 SIMD Pass-1 squared minimum across all 16 lanes.
+
+## Verify and run
+
+```sh
+./upstream/goose-antt/bin/goose-antt verify examples/edt_3d --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/edt_3d
+GOOSE_CC=clang goose build --simd native examples/edt_3d/main.goose -o /tmp/edt_3d
+GOOSE_THREADS=16 /tmp/edt_3d --bench
+```

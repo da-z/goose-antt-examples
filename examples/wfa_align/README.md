@@ -48,13 +48,13 @@ Run all commands from the repository root:
 
 ```sh
 # Verify all contracts from a fresh cache and recheck in the proved kernel
-./bin/goose-antt verify examples/wfa_align --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/wfa_align --no-cache --core
 
 # Audit the FFI boundary (0 externs)
-./bin/goose-antt audit examples/wfa_align
+./upstream/goose-antt/bin/goose-antt audit examples/wfa_align
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/wfa_align --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/wfa_align --max-mutants 16
 
 # Build and run the Gotoh parity check or 16-thread benchmark
 GOOSE_CC=clang goose build --simd native examples/wfa_align/main.goose -o wfa_align

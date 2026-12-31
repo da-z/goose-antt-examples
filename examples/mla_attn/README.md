@@ -29,3 +29,12 @@ All 8 IEEE 754 binary32 contracts and 8 mechanical non-vacuity witnesses (`"chec
 6. `mla_out_proj` — bounded latent-to-head output projection MAC (`[-68, 68]`) with exact identity when $o_{\text{lat}} = 0$.
 7. `mla_latent_clamp` — safe latent clamp into `[-4, 4]`.
 8. `mla_online_rescale16` — 16-lane AVX-512 SIMD online-softmax accumulator across all 16 heads.
+
+## Verify and run
+
+```sh
+./upstream/goose-antt/bin/goose-antt verify examples/mla_attn --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/mla_attn
+GOOSE_CC=clang goose build --simd native examples/mla_attn/main.goose -o /tmp/mla_attn
+GOOSE_THREADS=16 /tmp/mla_attn --bench
+```

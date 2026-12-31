@@ -40,9 +40,9 @@ Every contract in `goose-antt.json` is proved in AnTT with zero axioms against t
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/ray_tracer_pure --no-cache --core
-./bin/goose-antt audit examples/ray_tracer_pure
-./bin/goose-antt fuzz examples/ray_tracer_pure --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/ray_tracer_pure --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/ray_tracer_pure
+./upstream/goose-antt/bin/goose-antt fuzz examples/ray_tracer_pure --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/ray_tracer_pure/main.goose -o /tmp/ray_tracer_pure
 /tmp/ray_tracer_pure
 ```

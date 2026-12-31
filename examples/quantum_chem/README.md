@@ -49,9 +49,9 @@ In a separate Tier 2 upstream comparison against Libxc 7.3 (`XC_GGA_X_PBE` + `XC
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/quantum_chem --no-cache --core
-./bin/goose-antt audit examples/quantum_chem
-./bin/goose-antt fuzz examples/quantum_chem --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/quantum_chem --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/quantum_chem
+./upstream/goose-antt/bin/goose-antt fuzz examples/quantum_chem --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/quantum_chem/main.goose -o /tmp/quantum_chem
 /tmp/quantum_chem
 ```

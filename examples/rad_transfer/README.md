@@ -43,9 +43,9 @@ Measured on an AMD Ryzen 7 9800X3D (8 cores, 16 threads) from `bench/results.csv
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/rad_transfer --no-cache --core
-./bin/goose-antt audit examples/rad_transfer
-./bin/goose-antt fuzz examples/rad_transfer --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/rad_transfer --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/rad_transfer
+./upstream/goose-antt/bin/goose-antt fuzz examples/rad_transfer --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/rad_transfer/main.goose -o /tmp/rad_transfer
 /tmp/rad_transfer
 ```

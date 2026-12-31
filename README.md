@@ -5,7 +5,7 @@
 
 Verified examples, zero-axiom AnTT proofs, GPU compute suites, ray-traced renders, and CPU/GPU benchmarks for [da-z/goose-antt](https://github.com/da-z/goose-antt).
 
-> The core `goose-antt` verifier, GPU shader compiler, static GPU safety checker, and headless Vulkan/Metal runtimes live in [da-z/goose-antt](https://github.com/da-z/goose-antt) (mounted here at `upstream/goose-antt/`). Clone with `git clone --recursive https://github.com/da-z/goose-antt-examples`.
+> The core `goose-antt` verifier, GPU shader compiler, and static GPU safety checker live in [da-z/goose-antt](https://github.com/da-z/goose-antt) (mounted here at `upstream/goose-antt/`), and the headless Vulkan 1.4 / Apple Silicon Metal runtime is imported via [da-z/goose-gpu](https://github.com/da-z/goose-gpu) (`da-z/goose-gpu@v0.1.0`). Clone with `git clone --recursive https://github.com/da-z/goose-antt-examples`.
 
 `goose-antt` is a formal verification backend and FFI boundary auditor for [Goose](https://aardappel.github.io/goose/), powered by AnTT (`antt` and the proved kernel `antt-core`). Pure Goose modules covering integer and bit-level logic, exact IEEE 754 `f32`/`f64` arithmetic, slices and folds, `simd for` SIMD kernels, and `par for` chunked loops declare contracts in `goose-antt.json` and prove them with zero axioms and zero holes.
 
@@ -272,7 +272,7 @@ Measured on an **AMD Ryzen 7 9800X3D** (8 Zen 5 cores, 16 threads) built with `G
 
 ### GPU compute vs CUDA 13.5 (RTX 5080)
 
-All 147 GPU compute shaders are written in `goose check`-verified Goose (`gpu/*_kernels.goose`), compiled to Vulkan 1.4 SPIR-V by `goose-antt compile-gpu`, verified statically by [`upstream/goose-antt/src/gpu_check.goose`](upstream/goose-antt/src/gpu_check.goose) (barrier uniformity, shared-memory RAW/WAR race freedom, `<= 48 KB` SMEM, invocation limits, static SMEM bounds), and dispatched through [`upstream/goose-antt/gpu/vk_compute.h`](upstream/goose-antt/gpu/vk_compute.h). See [`gpu/README.md`](gpu/README.md) for the full checksum table and methodology notes.
+All 147 GPU compute shaders are written in `goose check`-verified Goose (`gpu/*_kernels.goose`), compiled to Vulkan 1.4 SPIR-V by `goose-antt compile-gpu`, verified statically by [`upstream/goose-antt/src/gpu_check.goose`](upstream/goose-antt/src/gpu_check.goose) (barrier uniformity, shared-memory RAW/WAR race freedom, `<= 48 KB` SMEM, invocation limits, static SMEM bounds), and dispatched through [da-z/goose-gpu](https://github.com/da-z/goose-gpu) (`import vk_compute from "da-z/goose-gpu@v0.1.0";`). See [`gpu/README.md`](gpu/README.md) for the full checksum table and methodology notes.
 
 <details>
 <summary>All 26 RTX 5080 scientific and linear-algebra GPU benchmarks (Goose Vulkan 1.4 vs CUDA 13.5)</summary>
@@ -407,7 +407,7 @@ For each package with a `goose-antt.json` manifest, `goose-antt verify` runs six
 | [`renders/`](renders/) | Compact 1280×720 JPEG renders of the five Rattle scenes produced by `examples/ray_tracer/` |
 | [`docs/`](docs/) | Research notes and optimization methodology ([`docs/RESEARCH_PLAYBOOK.md`](docs/RESEARCH_PLAYBOOK.md)) |
 | [`tasks/TODO.md`](tasks/TODO.md) | Development log, benchmark history, and prioritized computational science roadmap |
-| `upstream/goose-antt/` | Git submodule for [da-z/goose-antt](https://github.com/da-z/goose-antt): POSIX launcher (`bin/goose-antt`), verifier and GPU compiler (`src/`), AnTT semantics (`goose_logic/`), Vulkan/Metal runtimes (`gpu/`), and agent skills (`skills/antt/`, `skills/goose/`) |
+| `upstream/goose-antt/` | Git submodule for [da-z/goose-antt](https://github.com/da-z/goose-antt): POSIX launcher (`bin/goose-antt`), verifier and GPU compiler (`src/`), AnTT semantics (`goose_logic/`), and agent skills (`skills/antt/`, `skills/goose/`) |
 
 ## Design rationale and remaining gaps
 

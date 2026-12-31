@@ -2,7 +2,7 @@
 // Zero hand-written GLSL: both compute shaders compiled from `gpu/sinkhorn_ot_kernels.goose`
 // + AnTT-verified `examples/sinkhorn_ot` core via `goose-antt compile-gpu`.
 
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import sinkhorn_ot_shaders;
 
 fn main() {

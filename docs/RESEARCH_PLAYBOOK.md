@@ -8,8 +8,8 @@ Identify high-impact computational problems in science, medicine, clean energy, 
 
 1. Study published whitepapers and reference solvers to select the real compute bottleneck and the numerical invariants that prevent silent failures.
 2. Implement a 100% pure-Goose engine (`0` `extern` declarations, `0` `libm` calls in hot loops) using AVX-512 `simd for` and multi-core `par for`.
-3. Verify the core mathematical and physical invariants in zero-axiom, zero-hole AnTT (`./bin/goose-antt verify examples/<pkg> --no-cache --core` and `./bin/goose-antt audit examples/<pkg>`).
-4. Fuzz and lint the specifications (`./bin/goose-antt fuzz examples/<pkg> --max-mutants 16`) to catch weak postconditions, vacuous preconditions, NaN/Inf edge cases, and uncoupled hot loops.
+3. Verify the core mathematical and physical invariants in zero-axiom, zero-hole AnTT (`./upstream/goose-antt/bin/goose-antt verify examples/<pkg> --no-cache --core` and `./upstream/goose-antt/bin/goose-antt audit examples/<pkg>`).
+4. Fuzz and lint the specifications (`./upstream/goose-antt/bin/goose-antt fuzz examples/<pkg> --max-mutants 16`) to catch weak postconditions, vacuous preconditions, NaN/Inf edge cases, and uncoupled hot loops.
 5. Write a fair, portable C11 AVX-512 baseline (`bench/c_baselines/<pkg>.c`, compiled with `-O3 -march=native -ffp-contract=fast -pthread`) with identical workloads and checksums, then tune the Goose implementation until it reaches or dominates the Pareto frontier.
 6. Run a fresh-context read-only review on every batch before committing and pushing to `origin/main`.
 
@@ -29,7 +29,7 @@ A passing `antt-core --kernel proved` seal guarantees that the proof follows fro
 
 1. **Vacuous preconditions (`requires-antt` is contradictory)**: Make sure concrete realistic inputs inhabit every `requires-antt` predicate. Prefer clean, reusable range predicates (`InRange lo hi x`) over ad hoc inequalities.
 2. **Weak or loose postconditions**: Do not stop at `IsFinite result`. Prove physical and relational laws whenever possible: exact IEEE 754 antisymmetry (`f(b, a) = -f(a, b)`), lake-at-rest well-balancing (`flux = 0`), strict energy conservation (`R + T <= 1`), monotonicity (`R_tot >= r1`), positivity (`denom >= 1/16`), and SIMD-to-scalar lane equivalence.
-3. **Hot-loop decoupling**: Call the verified functions in `*_core.goose` directly inside the hot `simd for` loops of `main.goose`. Run `./bin/goose-antt audit examples/<pkg>` and treat `never called outside verify_kernels()` warnings as coupling gaps to close.
+3. **Hot-loop decoupling**: Call the verified functions in `*_core.goose` directly inside the hot `simd for` loops of `main.goose`. Run `./upstream/goose-antt/bin/goose-antt audit examples/<pkg>` and treat `never called outside verify_kernels()` warnings as coupling gaps to close.
 4. **Precondition gaps at call sites**: Verify that the actual runtime values passed by `main.goose` stay inside `requires-antt`. A common bug is proving a contract for normalized inputs (for example `d_sd <= 32`) while the driver passes scaled inputs (`d_sd_scale = 280`).
 5. **Vacuous accuracy checks**: Never sample `f64` reference checks with a power-of-two stride that divides the grid width or pack size (which only checks lane 0 or an exterior boundary face). Always use a coprime stride (such as `(k * 7919 + 137) % n`) and vary the SIMD lane (`k & 15`).
 
@@ -43,7 +43,7 @@ A passing `antt-core --kernel proved` seal guarantees that the proof follows fro
 
 ## Spec Linting and Fuzzing Workflow
 
-Run `./bin/goose-antt fuzz examples/<pkg> --max-mutants 16` after every new proof or spec edit:
+Run `./upstream/goose-antt/bin/goose-antt fuzz examples/<pkg> --max-mutants 16` after every new proof or spec edit:
 
 - **Static spec lint** (`audit` and `fuzz`): Flags unconstrained parameters in `requires-antt`, bare `IsFinite result` postconditions, and contracted functions never called outside `verify_kernels()`.
 - **Boundary fuzzer** (`fuzz`): Compiles and runs 4,096 adversarial IEEE 754 boundary and random samples through each scalar `f32` contracted kernel, checking for `NaN`/`Inf` outputs and printing the empirical `[min, max]` range to spot over-loose `ensures-antt` bounds.
@@ -65,5 +65,5 @@ Continuously improve the tools alongside the algorithms:
 1. **Shared `GooseLogic.Proofs` binary32 library**: Extract the repeated `fl_nat32`, `in_range32`, `fl_in_range`, and `f32_{add,sub,mul,div}_bound` helpers into `goose_logic/src/` so each example's `proofs/Lib.antt` shrinks from 400–600 lines to ~100–150 lines of domain-specific math.
 2. **Non-vacuity witness obligations (`witness-antt`)**: Add optional `"witness-antt"` fields to `goose-antt.json` and emit `nonvac_<goal>` obligations in `emit_needs.goose` proved by `antt-core --kernel proved`.
 3. **Runtime precondition-monitor mode in `goose-antt fuzz`**: Instrument contracted call sites in a temporary copy of `main.goose` to assert `requires-antt` bounds on live benchmark inputs, mechanically catching call-site precondition gaps.
-4. **Constant-perturbation and branch-flip mutants**: Extend `src/fuzz.goose` to also mutate numeric constants (`1.0` to `2.0`, `0.5` to `0.25`) and `if` branch bodies, and add a `--strict` exit code when any mutant survives.
+4. **Constant-perturbation and branch-flip mutants**: Extend `upstream/goose-antt/src/fuzz.goose` to also mutate numeric constants (`1.0` to `2.0`, `0.5` to `0.25`) and `if` branch bodies, and add a `--strict` exit code when any mutant survives.
 5. **Tighten hot-loop coupling in earlier examples**: Close `audit` coupling warnings in `examples/fusion_pic/` and `examples/phylo_like/` by calling verified `*_core.goose` functions directly inside their hot loops without losing throughput.

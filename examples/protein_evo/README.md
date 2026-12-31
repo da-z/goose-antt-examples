@@ -41,9 +41,9 @@ This package formalizes all eight core Evoformer and IPA primitives in pure Goos
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/protein_evo --no-cache --core
-./bin/goose-antt audit examples/protein_evo
-./bin/goose-antt fuzz examples/protein_evo --max-mutants 16 --strict
-GOOSE_CC=clang ./bin/goose build --simd native examples/protein_evo/main.goose -o /tmp/protein_evo && /tmp/protein_evo --bench
+./upstream/goose-antt/bin/goose-antt verify examples/protein_evo --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/protein_evo
+./upstream/goose-antt/bin/goose-antt fuzz examples/protein_evo --max-mutants 16 --strict
+GOOSE_CC=clang goose build --simd native examples/protein_evo/main.goose -o /tmp/protein_evo && /tmp/protein_evo --bench
 ./gpu/run_gpu_bench.sh
 ```

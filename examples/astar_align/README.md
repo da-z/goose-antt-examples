@@ -33,9 +33,9 @@ Exact global edit-distance alignment of long DNA reads (e.g., PacBio HiFi 10–3
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/astar_align --core
+./upstream/goose-antt/bin/goose-antt verify examples/astar_align --core
 
 # Build & run CPU AVX-512 benchmark (512 x 32,768 bp PacBio HiFi reads)
-GOOSE_CC=clang ./bin/goose build --simd native examples/astar_align/main.goose -o /tmp/goose-antt/astar_align
+GOOSE_CC=clang goose build --simd native examples/astar_align/main.goose -o /tmp/goose-antt/astar_align
 GOOSE_THREADS=16 /tmp/goose-antt/astar_align --bench
 ```

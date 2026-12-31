@@ -43,9 +43,9 @@ Measured on an AMD Ryzen 7 9800X3D (8 cores, 16 threads) from `bench/results.csv
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/pme_electrostatics --no-cache --core
-./bin/goose-antt audit examples/pme_electrostatics
-./bin/goose-antt fuzz examples/pme_electrostatics --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/pme_electrostatics --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/pme_electrostatics
+./upstream/goose-antt/bin/goose-antt fuzz examples/pme_electrostatics --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/pme_electrostatics/main.goose -o /tmp/pme_electrostatics
 /tmp/pme_electrostatics
 ```

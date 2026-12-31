@@ -2,7 +2,7 @@
 // (Vulkan 1.4 SPIR-V, zero hand-written GLSL, zero host sync across all 3 passes).
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import edt_3d_shaders;
 
 fn main() {

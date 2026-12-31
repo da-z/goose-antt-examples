@@ -9,7 +9,7 @@
 // with 2-way Montgomery batch inversion per thread (1 reciprocal per 2 scenarios/day).
 
 import std;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import epi_seir_shaders;
 
 fn main() {

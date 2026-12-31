@@ -45,16 +45,16 @@ Run these commands from the repository root:
 
 ```sh
 # Verify all contracts and recheck the proof closure in antt-core
-./bin/goose-antt verify examples/cardiac_mono --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/cardiac_mono --no-cache --core
 
 # Audit FFI boundary (0 externs)
-./bin/goose-antt audit examples/cardiac_mono
+./upstream/goose-antt/bin/goose-antt audit examples/cardiac_mono
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/cardiac_mono --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/cardiac_mono --max-mutants 16
 
 # Build and run the smoke check and 16-thread benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/cardiac_mono/main.goose -o /tmp/cardiac_mono
+GOOSE_CC=clang goose build --simd native examples/cardiac_mono/main.goose -o /tmp/cardiac_mono
 /tmp/cardiac_mono
 GOOSE_THREADS=16 /tmp/cardiac_mono --bench
 ```

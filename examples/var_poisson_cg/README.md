@@ -33,8 +33,8 @@ All 8 kernels in `cg_core.goose` are proved in AnTT (`proofs/Lib.antt`) with zer
 ## Commands
 
 ```sh
-./bin/goose-antt verify examples/var_poisson_cg --no-cache --core
-./bin/goose-antt audit examples/var_poisson_cg
-./bin/goose run examples/var_poisson_cg/main.goose -- --bench
-./bin/goose-antt compile-gpu gpu/var_poisson_cg_kernels.goose gpu/var_poisson_cg_shaders.goose examples/var_poisson_cg
+./upstream/goose-antt/bin/goose-antt verify examples/var_poisson_cg --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/var_poisson_cg
+goose run examples/var_poisson_cg/main.goose -- --bench
+./upstream/goose-antt/bin/goose-antt compile-gpu gpu/var_poisson_cg_kernels.goose gpu/var_poisson_cg_shaders.goose examples/var_poisson_cg
 ```

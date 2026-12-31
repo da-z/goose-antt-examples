@@ -8,7 +8,7 @@
 // on the RTX 5080 using AnTT-verified `[6/6]` Pade + downward recursion and asymptotic branch.
 
 import std;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import qchem_shaders;
 
 fn main() {

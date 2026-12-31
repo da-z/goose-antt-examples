@@ -9,7 +9,7 @@
 // [0, 1] gating (`gate_step_rat`).
 
 import std;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import hh_shaders;
 
 fn main() {

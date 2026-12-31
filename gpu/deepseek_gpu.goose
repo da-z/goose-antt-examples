@@ -11,7 +11,7 @@
 import std;
 import os;
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import nanogpt_shaders;
 import deepseek_shaders;
 

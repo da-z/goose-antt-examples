@@ -39,8 +39,8 @@ This package formalizes the core differentiable deep learning and Transformer pr
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/goose_torch --no-cache --core
-./bin/goose-antt audit examples/goose_torch
-./bin/goose-antt fuzz examples/goose_torch --max-mutants 16 --strict
+./upstream/goose-antt/bin/goose-antt verify examples/goose_torch --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/goose_torch
+./upstream/goose-antt/bin/goose-antt fuzz examples/goose_torch --max-mutants 16 --strict
 ./gpu/run_ml_gpu.sh
 ```

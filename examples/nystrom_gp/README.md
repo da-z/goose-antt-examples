@@ -27,3 +27,12 @@ All 8 contracts and 8 mechanical non-vacuity witnesses (`"check-non-vacuity": tr
 6. `gp_chol_offdiag` — bounded Cholesky off-diagonal update (`[-524288, 524288]`).
 7. `gp_pred_mac` — bounded predictive mean MAC (`[-4352, 4352]`) and zero-kernel identity (`k_star == 0 -> r == acc`).
 8. `gp_rbf_pade16` — 16-lane AVX-512 SIMD RBF kernel preserving strict positivity `(0, 1]` across all 16 lanes.
+
+## Verify and run
+
+```sh
+./upstream/goose-antt/bin/goose-antt verify examples/nystrom_gp --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/nystrom_gp
+GOOSE_CC=clang goose build --simd native examples/nystrom_gp/main.goose -o /tmp/nystrom_gp
+GOOSE_THREADS=16 /tmp/nystrom_gp --bench
+```

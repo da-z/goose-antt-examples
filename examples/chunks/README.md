@@ -31,15 +31,15 @@ Run these commands from the repository root:
 
 ```sh
 # Verify all contracts and recheck the proof closure in antt-core
-./bin/goose-antt verify examples/chunks --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/chunks --no-cache --core
 
 # Audit FFI boundary (0 externs)
-./bin/goose-antt audit examples/chunks
+./upstream/goose-antt/bin/goose-antt audit examples/chunks
 
 # Run the spec linter and mutation fuzzer
-./bin/goose-antt fuzz examples/chunks --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/chunks --max-mutants 16
 
 # Build and run the smoke check
-GOOSE_CC=clang ./bin/goose build --simd native examples/chunks/main.goose -o /tmp/chunks
+GOOSE_CC=clang goose build --simd native examples/chunks/main.goose -o /tmp/chunks
 /tmp/chunks
 ```

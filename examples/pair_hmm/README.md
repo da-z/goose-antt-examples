@@ -45,9 +45,9 @@ Measured on an AMD Ryzen 7 9800X3D (8 cores, 16 threads) from `bench/results.csv
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/pair_hmm --no-cache --core
-./bin/goose-antt audit examples/pair_hmm
-./bin/goose-antt fuzz examples/pair_hmm --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/pair_hmm --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/pair_hmm
+./upstream/goose-antt/bin/goose-antt fuzz examples/pair_hmm --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/pair_hmm/main.goose -o /tmp/pair_hmm
 /tmp/pair_hmm
 ```

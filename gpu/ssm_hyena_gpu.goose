@@ -5,7 +5,7 @@
 // in 1 single fused pure-Goose Vulkan compute shader compiled from `gpu/ssm_hyena_kernels.goose`.
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import ssm_hyena_shaders;
 
 fn host_fft_1d(re: f32[:], im: f32[:], m: i64) {

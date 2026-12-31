@@ -34,7 +34,7 @@ All three engines match to 6+ significant digits on identical dequantized weight
 ## Verify & Run
 
 ```sh
-./bin/goose-antt verify examples/int4_gemv --no-cache --core
-./bin/goose-antt audit examples/int4_gemv
-GOOSE_CC=clang ./bin/goose build --simd native examples/int4_gemv/main.goose -o /tmp/int4_gemv && /tmp/int4_gemv --bench
+./upstream/goose-antt/bin/goose-antt verify examples/int4_gemv --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/int4_gemv
+GOOSE_CC=clang goose build --simd native examples/int4_gemv/main.goose -o /tmp/int4_gemv && /tmp/int4_gemv --bench
 ```

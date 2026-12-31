@@ -35,9 +35,9 @@ Entropic Optimal Transport (Wasserstein-2 distance $W_\varepsilon$) underpins si
 
 ```sh
 # Formally verify all 8 contracts + 8 non-vacuity witnesses (zero axioms)
-./bin/goose-antt verify examples/sinkhorn_ot --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/sinkhorn_ot --no-cache --core
 
 # Build & run CPU B=16 N=1024 r=32 benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/sinkhorn_ot/main.goose -o /tmp/sinkhorn_ot
+GOOSE_CC=clang goose build --simd native examples/sinkhorn_ot/main.goose -o /tmp/sinkhorn_ot
 /tmp/sinkhorn_ot --bench
 ```

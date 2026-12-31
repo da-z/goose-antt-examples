@@ -45,16 +45,16 @@ Run these commands from the repository root:
 
 ```sh
 # Verify all contracts and recheck the proof closure in antt-core
-./bin/goose-antt verify examples/ct_recon --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/ct_recon --no-cache --core
 
 # Audit FFI boundary (0 externs)
-./bin/goose-antt audit examples/ct_recon
+./upstream/goose-antt/bin/goose-antt audit examples/ct_recon
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/ct_recon --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/ct_recon --max-mutants 16
 
 # Build and run the smoke check and 16-thread benchmark
-GOOSE_CC=clang ./bin/goose build --simd native examples/ct_recon/main.goose -o /tmp/ct_recon
+GOOSE_CC=clang goose build --simd native examples/ct_recon/main.goose -o /tmp/ct_recon
 /tmp/ct_recon
 GOOSE_THREADS=16 /tmp/ct_recon --bench
 ```

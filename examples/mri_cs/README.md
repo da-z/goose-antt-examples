@@ -43,9 +43,9 @@ This package formalizes all eight core proximal-splitting and wavelet primitives
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/mri_cs --no-cache --core
-./bin/goose-antt audit examples/mri_cs
-./bin/goose-antt fuzz examples/mri_cs --max-mutants 16 --strict
-GOOSE_CC=clang ./bin/goose build --simd native examples/mri_cs/main.goose -o /tmp/mri_cs && /tmp/mri_cs --bench
+./upstream/goose-antt/bin/goose-antt verify examples/mri_cs --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/mri_cs
+./upstream/goose-antt/bin/goose-antt fuzz examples/mri_cs --max-mutants 16 --strict
+GOOSE_CC=clang goose build --simd native examples/mri_cs/main.goose -o /tmp/mri_cs && /tmp/mri_cs --bench
 ./gpu/run_gpu_bench.sh
 ```

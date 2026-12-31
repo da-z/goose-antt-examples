@@ -1,1 +1,0 @@
-c_headers = ["../upstream/goose-antt/gpu/vk_compute.h"];

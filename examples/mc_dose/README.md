@@ -43,9 +43,9 @@ Measured on an AMD Ryzen 7 9800X3D (8 cores, 16 threads) from `bench/results.csv
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/mc_dose --no-cache --core
-./bin/goose-antt audit examples/mc_dose
-./bin/goose-antt fuzz examples/mc_dose --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/mc_dose --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/mc_dose
+./upstream/goose-antt/bin/goose-antt fuzz examples/mc_dose --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/mc_dose/main.goose -o /tmp/mc_dose
 /tmp/mc_dose
 ```

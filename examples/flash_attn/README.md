@@ -24,8 +24,8 @@ All 8 numerical kernels in [flash_core.goose](flash_core.goose) are formally ver
 ## Verification & Execution
 
 ```sh
-./bin/goose-antt verify examples/flash_attn --no-cache --core
-./bin/goose-antt audit examples/flash_attn
-./bin/goose-antt fuzz examples/flash_attn --max-mutants 16 --strict
-./bin/goose run --simd native examples/flash_attn/main.goose -- --bench
+./upstream/goose-antt/bin/goose-antt verify examples/flash_attn --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/flash_attn
+./upstream/goose-antt/bin/goose-antt fuzz examples/flash_attn --max-mutants 16 --strict
+goose run --simd native examples/flash_attn/main.goose -- --bench
 ```

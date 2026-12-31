@@ -43,9 +43,9 @@ Measured on an AMD Ryzen 7 9800X3D (8 cores, 16 threads) from `bench/results.csv
 Run from the repository root:
 
 ```sh
-./bin/goose-antt verify examples/phylo_like --no-cache --core
-./bin/goose-antt audit examples/phylo_like
-./bin/goose-antt fuzz examples/phylo_like --max-mutants 16
+./upstream/goose-antt/bin/goose-antt verify examples/phylo_like --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/phylo_like
+./upstream/goose-antt/bin/goose-antt fuzz examples/phylo_like --max-mutants 16
 GOOSE_CC=clang goose build --simd native examples/phylo_like/main.goose -o /tmp/phylo_like
 /tmp/phylo_like --bench
 ```

@@ -32,8 +32,8 @@ All 8 kernels in `cheb_core.goose` are proved in AnTT (`proofs/Lib.antt`) with z
 ## Commands
 
 ```sh
-./bin/goose-antt verify examples/cheb_quantum --no-cache --core
-./bin/goose-antt audit examples/cheb_quantum
-./bin/goose run examples/cheb_quantum/main.goose -- --bench
-./bin/goose-antt compile-gpu gpu/cheb_quantum_kernels.goose gpu/cheb_quantum_shaders.goose examples/cheb_quantum
+./upstream/goose-antt/bin/goose-antt verify examples/cheb_quantum --no-cache --core
+./upstream/goose-antt/bin/goose-antt audit examples/cheb_quantum
+goose run examples/cheb_quantum/main.goose -- --bench
+./upstream/goose-antt/bin/goose-antt compile-gpu gpu/cheb_quantum_kernels.goose gpu/cheb_quantum_shaders.goose examples/cheb_quantum
 ```

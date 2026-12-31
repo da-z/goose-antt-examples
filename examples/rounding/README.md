@@ -38,13 +38,13 @@ Run all commands from the repository root:
 
 ```sh
 # Verify all contracts from a fresh cache and recheck in the proved kernel
-./bin/goose-antt verify examples/rounding --no-cache --core
+./upstream/goose-antt/bin/goose-antt verify examples/rounding --no-cache --core
 
 # Audit the FFI boundary (0 externs)
-./bin/goose-antt audit examples/rounding
+./upstream/goose-antt/bin/goose-antt audit examples/rounding
 
 # Run the spec linter, boundary fuzzer, and mutation fuzzer
-./bin/goose-antt fuzz examples/rounding --max-mutants 16
+./upstream/goose-antt/bin/goose-antt fuzz examples/rounding --max-mutants 16
 
 # Build and run the native binary
 GOOSE_CC=clang goose build --simd native examples/rounding/main.goose -o rounding

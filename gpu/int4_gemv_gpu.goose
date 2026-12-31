@@ -2,7 +2,7 @@
 // (Vulkan 1.4 SPIR-V, 16 KB SMEM x-cache + warp-coalesced 128B INT4 loads, zero hand-written GLSL).
 
 import math;
-import vk_compute from "../upstream/goose-antt/gpu";
+import vk_compute from "da-z/goose-gpu@v0.1.0";
 import int4_gemv_shaders;
 
 fn lcg_next(state: u64&) -> f32 {
