@@ -1,7 +1,7 @@
 # Goose AnTT examples and benchmarks
 
 > [!WARNING]
-> **Maintenance mode:** This repository gets bug fixes only, and no new features are planned. It is experimental and not intended for production use.
+> **Archived:** This repository is read-only and no longer developed. It is experimental and not intended for production use.
 
 Verified examples, zero-axiom AnTT proofs, GPU compute suites, ray-traced renders, and CPU/GPU benchmarks for [da-z/goose-antt](https://github.com/da-z/goose-antt).
 
